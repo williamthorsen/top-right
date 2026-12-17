@@ -48,7 +48,7 @@ describe(Chart, () => {
 
     it('selects the item by Enter and moves focus to its title in the pane', async () => {
       const user = userEvent.setup();
-      renderChart(items, ABBREVIATIONS, scores);
+      renderChart(items, { abbreviations: ABBREVIATIONS, scores });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
       getRow(/^T\.3 Issue 3/).focus();
@@ -60,7 +60,7 @@ describe(Chart, () => {
 
     it('reveals a hidden done item alone and leaves Done off', async () => {
       const user = userEvent.setup();
-      renderChart(items, ABBREVIATIONS, scores);
+      renderChart(items, { abbreviations: ABBREVIATIONS, scores });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
       await user.click(getRow(/^T\.2 Issue 2/));
@@ -72,7 +72,7 @@ describe(Chart, () => {
 
     it('reveals an item in a repository that the filter hides alone and leaves the Repos filter as it was', async () => {
       const user = userEvent.setup();
-      renderChart(items, ABBREVIATIONS, scores);
+      renderChart(items, { abbreviations: ABBREVIATIONS, scores });
       await chooseRepos(user, 'top-right (T)');
       await user.click(screen.getByRole('button', { name: /^1:/ }));
 
@@ -84,7 +84,7 @@ describe(Chart, () => {
 
     it('keeps a running review when the item is shown, and ends it when the row reveals the item', async () => {
       const user = userEvent.setup();
-      renderChart(items, ABBREVIATIONS, scores);
+      renderChart(items, { abbreviations: ABBREVIATIONS, scores });
       await user.click(screen.getByRole('button', { name: /^Review unscored/ }));
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
@@ -99,7 +99,7 @@ describe(Chart, () => {
 
   it('links a relation row whose item the chart was not given to its source in a new tab', async () => {
     const user = userEvent.setup();
-    renderChart(items, ABBREVIATIONS, scores);
+    renderChart(items, { abbreviations: ABBREVIATIONS, scores });
     await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
     const link = within(getPane()).getByRole('link', { name: /^T\.9 Issue 9.*\(opens in a new tab\)$/ });

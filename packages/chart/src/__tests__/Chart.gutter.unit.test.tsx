@@ -51,11 +51,9 @@ describe(Chart, () => {
 
   it('draws a gutter item without effort with a dotted icon and a sized one solid', () => {
     const at = '2026-11-08T00:00:00.000Z';
-    renderChart(
-      [buildItem({ number: 1 }), buildItem({ number: 2 })],
-      {},
-      { [`${REPO}#2`]: { effort: { score: 3, by: 'author', at } } },
-    );
+    renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], {
+      scores: { [`${REPO}#2`]: { effort: { score: 3, by: 'author', at } } },
+    });
     const gutter = screen.getByRole('list', { name: 'Unscored items' });
 
     expect(getIcon(within(gutter).getByRole('button', { name: /^T\.1:/ }))).toHaveAttribute('data-sized', 'false');

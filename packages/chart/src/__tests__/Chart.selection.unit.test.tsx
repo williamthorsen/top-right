@@ -25,7 +25,11 @@ describe(Chart, () => {
 
     it('reports Close and Escape as history entries', async () => {
       const user = userEvent.setup();
-      const { onChange } = renderHosted([buildItem({ number: 1 })], { [`${REPO}#1`]: place(3, 3) }, `${REPO}#1`);
+      const { onChange } = renderHosted(
+        [buildItem({ number: 1 })],
+        { [`${REPO}#1`]: place(3, 3) },
+        { initialKey: `${REPO}#1` },
+      );
 
       await user.click(screen.getByRole('button', { name: 'Close' }));
       expect(onChange).toHaveBeenLastCalledWith(undefined, { push: true });
@@ -47,7 +51,11 @@ describe(Chart, () => {
 
     it('clears a selection that a filter change hides, in place of the current entry', async () => {
       const user = userEvent.setup();
-      const { onChange } = renderHosted([buildItem({ number: 1 })], { [`${REPO}#1`]: place(3, 3) }, `${REPO}#1`);
+      const { onChange } = renderHosted(
+        [buildItem({ number: 1 })],
+        { [`${REPO}#1`]: place(3, 3) },
+        { initialKey: `${REPO}#1` },
+      );
 
       await user.click(screen.getByRole('button', { name: /^To do/ }));
 
@@ -57,9 +65,15 @@ describe(Chart, () => {
     it('turns the status toggle back on to show an item that the host selects while the filter hides it', async () => {
       const user = userEvent.setup();
       const items = [buildItem({ number: 1 }), buildItem({ number: 2 })];
-      const { onChange, select } = renderHosted(items, { [`${REPO}#2`]: place(3, 3) }, undefined, {
-        [`${REPO}#2`]: { status: 'in-progress', sourceState: 'open', at: AGENT_AT },
-      });
+      const { onChange, select } = renderHosted(
+        items,
+        { [`${REPO}#2`]: place(3, 3) },
+        {
+          overrides: {
+            [`${REPO}#2`]: { status: 'in-progress', sourceState: 'open', at: AGENT_AT },
+          },
+        },
+      );
       const toggle = screen.getByRole('button', { name: /^In progress/ });
       await user.click(toggle);
       expect(toggle).not.toBePressed();
@@ -75,9 +89,16 @@ describe(Chart, () => {
     it('reveals an item that the host selects again after Close, once the filter hides it', async () => {
       const user = userEvent.setup();
       const items = [buildItem({ number: 1 }), buildItem({ number: 2 })];
-      const { onChange, select } = renderHosted(items, { [`${REPO}#2`]: place(3, 3) }, `${REPO}#2`, {
-        [`${REPO}#2`]: { status: 'in-progress', sourceState: 'open', at: AGENT_AT },
-      });
+      const { onChange, select } = renderHosted(
+        items,
+        { [`${REPO}#2`]: place(3, 3) },
+        {
+          initialKey: `${REPO}#2`,
+          overrides: {
+            [`${REPO}#2`]: { status: 'in-progress', sourceState: 'open', at: AGENT_AT },
+          },
+        },
+      );
       await user.click(screen.getByRole('button', { name: 'Close' }));
       const toggle = screen.getByRole('button', { name: /^In progress/ });
       await user.click(toggle);
@@ -91,7 +112,7 @@ describe(Chart, () => {
     });
 
     it('clears a key that names none of the items, in place of the current entry', () => {
-      const { onChange } = renderHosted([buildItem({ number: 1 })], {}, `${REPO}#99`);
+      const { onChange } = renderHosted([buildItem({ number: 1 })], {}, { initialKey: `${REPO}#99` });
 
       expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined, { push: false });
     });
@@ -148,8 +169,7 @@ function agentPlace(u: number, v: number): ItemScores {
 function renderHosted(
   items: WorkItem[],
   scores: Record<string, ItemScores>,
-  initialKey?: string,
-  overrides: Record<string, StatusOverride> = {},
+  { initialKey, overrides = {} }: { initialKey?: string; overrides?: Record<string, StatusOverride> } = {},
 ): { onChange: ReturnType<typeof vi.fn>; select: (key: string | undefined) => void } {
   const onChange = vi.fn<(key: string | undefined, options: { push: boolean }) => void>();
   const handle: { select: (key: string | undefined) => void } = { select: () => undefined };

@@ -232,9 +232,7 @@ function writeAuthorEntry<T extends ScoreTypes[ScoreField]>(
 ): ScoreEntry<T> | undefined {
   if (score !== undefined) return { score, by: 'author', at };
   if (!entry) return undefined;
-  return entry.by === 'agent'
-    ? { score: entry.score, by: 'author', at }
-    : { score: entry.score, by: 'author', at: entry.at };
+  return { score: entry.score, by: 'author', at: entry.by === 'agent' ? at : entry.at };
 }
 
 /** Returns the entry that `by` writes over `entry`. */

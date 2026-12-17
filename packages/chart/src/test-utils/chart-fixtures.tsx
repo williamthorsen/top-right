@@ -43,9 +43,15 @@ export function place(u: number, v: number): ItemScores {
 /** Renders the chart without a host, so that a score or status change does not reach its props. */
 export function renderChart(
   items: WorkItem[],
-  abbreviations: Record<string, string> = {},
-  scores: Record<string, ItemScores> = {},
-  overrides: Record<string, StatusOverride> = {},
+  {
+    abbreviations = {},
+    scores = {},
+    overrides = {},
+  }: {
+    abbreviations?: Record<string, string>;
+    scores?: Record<string, ItemScores>;
+    overrides?: Record<string, StatusOverride>;
+  } = {},
 ): RenderResult {
   return render(<Chart abbreviations={abbreviations} items={items} overrides={overrides} scores={scores} />);
 }

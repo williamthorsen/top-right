@@ -19,7 +19,7 @@ const SCORES = { [`${REPO}#1`]: place(3, 3) };
 describe('Chart zoom', () => {
   it('opens at the natural size, with the readout showing the scale and no Fit among the steps', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
 
     expectScale(1);
     expectReadoutText('100\u{A0}%');
@@ -32,7 +32,7 @@ describe('Chart zoom', () => {
   it('sizes the cells to fill the chart area that it opens in', () => {
     mockScrollAreaSize({ width: measureFrame(160).width, height: measureFrame(200).height });
 
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
 
     expectCellSize(160);
     expectScale(1);
@@ -40,7 +40,7 @@ describe('Chart zoom', () => {
 
   it('resizes the cells with the chart area and leaves the magnification unchanged', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     await chooseFromMenu(user, '150\u{A0}%');
     const scroll = getScroll();
 
@@ -57,7 +57,7 @@ describe('Chart zoom', () => {
     const frame = measureFrame(240);
     const area = { width: frame.width * 2, height: frame.height * 2 };
     mockScrollAreaSize(area);
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     expectCellSize(490);
 
     await chooseFromMenu(user, '200\u{A0}%');
@@ -69,7 +69,7 @@ describe('Chart zoom', () => {
 
   it('keeps the smallest cell in a chart area too small for it, so that the matrix scrolls', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
 
     resize(getScroll(), { width: FRAME.width / 2, height: FRAME.height / 2 });
     expectCellSize(MIN_CELL_SIZE);
@@ -102,7 +102,7 @@ describe('Chart zoom', () => {
 
   it('steps in and out with the + and - keys, and returns to the natural size with 0', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
 
     await user.keyboard('+');
     expectScale(1.25);
@@ -116,7 +116,7 @@ describe('Chart zoom', () => {
 
   it('ignores the zoom keys with a modifier held', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
 
     await user.keyboard('{Control>}={/Control}{Meta>}-{/Meta}');
 
@@ -125,7 +125,7 @@ describe('Chart zoom', () => {
 
   it('ignores the zoom keys in a slider and outside the chart', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const outside = document.createElement('input');
     document.body.append(outside);
     onTestFinished(() => outside.remove());
@@ -141,7 +141,7 @@ describe('Chart zoom', () => {
   });
 
   it('steps with a Safari trackpad pinch and keeps the page from zooming', () => {
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const scroll = getScroll();
 
     expect(fireGesture(scroll, 'gesturestart', 1)).toBe(false);
@@ -155,7 +155,7 @@ describe('Chart zoom', () => {
   });
 
   it('steps a touch pinch once when iOS also reports it as gesture events', () => {
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const scroll = getScroll();
 
     fireTouches(scroll, 'touchstart', 100);
@@ -167,7 +167,7 @@ describe('Chart zoom', () => {
   });
 
   it('steps once per Ctrl or Cmd wheel event past the threshold, and keeps the page from zooming', () => {
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const scroll = getScroll();
 
     expect(fireEvent.wheel(scroll, { ctrlKey: true, deltaY: -WHEEL_STEP_THRESHOLD })).toBe(false);
@@ -177,7 +177,7 @@ describe('Chart zoom', () => {
   });
 
   it('adds up small wheel deltas, as a trackpad pinch sends them, until they pass the threshold', () => {
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const scroll = getScroll();
 
     fireEvent.wheel(scroll, { ctrlKey: true, deltaY: -WHEEL_STEP_THRESHOLD / 2 });
@@ -187,7 +187,7 @@ describe('Chart zoom', () => {
   });
 
   it('leaves a plain wheel to scroll the chart', () => {
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
 
     expect(fireEvent.wheel(getScroll(), { deltaY: -WHEEL_STEP_THRESHOLD * 4 })).toBe(true);
     expectScale(1);
@@ -195,7 +195,7 @@ describe('Chart zoom', () => {
 
   it('steps with the zoom buttons, shows the scale in the readout, and disables each button at its end', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const zoomIn = screen.getByRole('button', { name: 'Zoom in' });
     const zoomOut = screen.getByRole('button', { name: 'Zoom out' });
 
@@ -214,7 +214,7 @@ describe('Chart zoom', () => {
 
   it('sets the scale that a readout menu item names, and marks it checked', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
 
     await user.click(getReadout());
     await user.click(screen.getByRole('menuitemradio', { name: '200\u{A0}%' }));
@@ -227,7 +227,7 @@ describe('Chart zoom', () => {
 
   it('keeps the centre of the visible area in place when a key steps', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const scroll = mockLayout(getScroll(), { width: 400, height: 300, left: 100, top: 50 });
 
     await user.keyboard('+');
@@ -238,7 +238,7 @@ describe('Chart zoom', () => {
 
   it('keeps the visible centre in place when a step takes a centred matrix past the chart area', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const centredOffset = (750 - FRAME.width) / 2;
     const scroll = mockLayout(getScroll(), { width: 750, height: 300, left: 0, top: 0 });
 
@@ -249,7 +249,7 @@ describe('Chart zoom', () => {
   });
 
   it('keeps the point under the pointer in place when the wheel steps', () => {
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     const scroll = mockLayout(getScroll(), { width: 400, height: 300, left: 100, top: 50, x: 10, y: 20 });
 
     fireEvent.wheel(scroll, { ctrlKey: true, deltaY: -WHEEL_STEP_THRESHOLD, clientX: 110, clientY: 120 });

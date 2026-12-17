@@ -11,7 +11,9 @@ import { getGroup, getPane } from '../test-utils/chart-queries.ts';
 describe(Chart, () => {
   it('lists each item by its abbreviation and number, defaulting to the uppercase first letter', () => {
     renderChart([buildItem({ number: 1 }), buildItem({ number: 2, repo: 'williamthorsen/codeassembly' })], {
-      [REPO]: 'tr',
+      abbreviations: {
+        [REPO]: 'tr',
+      },
     });
 
     expect(screen.getByRole('button', { name: /^tr\.1:/ })).toBeInTheDocument();
@@ -117,16 +119,14 @@ describe(Chart, () => {
       const scored = buildItem({ number: 1 });
       const unscored = buildItem({ number: 2 });
 
-      renderChart(
-        [scored, unscored],
-        {},
-        {
+      renderChart([scored, unscored], {
+        scores: {
           [`${REPO}#1`]: {
             urgency: { score: 'critical', by: author, at },
             value: { score: 'must-have', by: author, at },
           },
         },
-      );
+      });
 
       expect(screen.getByRole('button', { name: /^T\.1:/ })).toHaveAttribute('data-status', 'to-do');
       const gutter = screen.getByRole('list', { name: 'Unscored items' });
@@ -135,7 +135,9 @@ describe(Chart, () => {
     });
 
     it('keeps an item with only one of urgency and value in the gutter', () => {
-      renderChart([buildItem({ number: 1 })], {}, { [`${REPO}#1`]: { urgency: { score: 'high', by: author, at } } });
+      renderChart([buildItem({ number: 1 })], {
+        scores: { [`${REPO}#1`]: { urgency: { score: 'high', by: author, at } } },
+      });
 
       const gutter = screen.getByRole('list', { name: 'Unscored items' });
       expect(within(gutter).getByRole('button', { name: /^T\.1:/ })).toBeInTheDocument();
@@ -148,12 +150,10 @@ describe(Chart, () => {
       };
       const inProgress: StatusOverride = { status: 'in-progress', sourceState: 'open', at };
 
-      renderChart(
-        [buildItem({ number: 1 }), buildItem({ number: 2 })],
-        {},
-        { [`${REPO}#1`]: placed, [`${REPO}#2`]: placed },
-        { [`${REPO}#1`]: inProgress },
-      );
+      renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], {
+        scores: { [`${REPO}#1`]: placed, [`${REPO}#2`]: placed },
+        overrides: { [`${REPO}#1`]: inProgress },
+      });
 
       const first = screen.getByRole('button', { name: /^T\.1:/ });
       const second = screen.getByRole('button', { name: /^T\.2:/ });
@@ -171,7 +171,7 @@ describe(Chart, () => {
         urgency: { score: 'medium', by: author, at },
         value: { score: 'nice-to-have', by: author, at },
       };
-      renderChart([buildItem({ number: 1, sourceStatus: 'backlog' })], {}, { [`${REPO}#1`]: placed });
+      renderChart([buildItem({ number: 1, sourceStatus: 'backlog' })], { scores: { [`${REPO}#1`]: placed } });
 
       await user.click(screen.getByRole('button', { name: /^Backlog/ }));
 
@@ -189,12 +189,10 @@ describe(Chart, () => {
         effort: { score: 8, by: author, at },
         progress: { score: 0.5, by: author, at },
       };
-      renderChart(
-        [buildItem({ number: 1 })],
-        {},
-        { [`${REPO}#1`]: halfDone },
-        { [`${REPO}#1`]: { status: 'in-progress', sourceState: 'open', at } },
-      );
+      renderChart([buildItem({ number: 1 })], {
+        scores: { [`${REPO}#1`]: halfDone },
+        overrides: { [`${REPO}#1`]: { status: 'in-progress', sourceState: 'open', at } },
+      });
       const circle = screen.getByRole('button', { name: /^T\.1:/ });
       const scope = screen.getByRole('radiogroup', { name: 'Scope' });
       const original = within(scope).getByRole('radio', { name: 'Original' });
@@ -220,10 +218,8 @@ describe(Chart, () => {
 
     it('selects a scored circle by click and by Enter', async () => {
       const user = userEvent.setup();
-      renderChart(
-        [buildItem({ number: 1 }), buildItem({ number: 2 })],
-        {},
-        {
+      renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], {
+        scores: {
           [`${REPO}#1`]: {
             urgency: { score: 'low', by: author, at },
             value: { score: 'questionable', by: author, at },
@@ -233,7 +229,7 @@ describe(Chart, () => {
             value: { score: 'questionable', by: author, at },
           },
         },
-      );
+      });
       const first = screen.getByRole('button', { name: /^T\.1:/ });
       const second = screen.getByRole('button', { name: /^T\.2:/ });
 
@@ -250,14 +246,12 @@ describe(Chart, () => {
       'at %s scope, draws an item without effort dotted at one point and a sized item solid',
       async (scope) => {
         const user = userEvent.setup();
-        renderChart(
-          [buildItem({ number: 1 }), buildItem({ number: 2 })],
-          {},
-          {
+        renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], {
+          scores: {
             [`${REPO}#1`]: place(3, 3),
             [`${REPO}#2`]: { ...place(3, 3), effort: { score: 3, by: author, at } },
           },
-        );
+        });
         await user.click(screen.getByRole('radio', { name: scope === 'original' ? 'Original' : 'Remaining' }));
 
         const unsized = screen.getByRole('button', { name: /^T\.1:/ });

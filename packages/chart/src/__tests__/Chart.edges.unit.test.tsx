@@ -26,14 +26,14 @@ describe(Chart, () => {
     };
 
     it('draws no edge at rest', () => {
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
 
       expect(listEdges()).toStrictEqual([]);
     });
 
     it('when a circle is hovered, draws its own edges, and lightly fades every unrelated circle', async () => {
       const user = userEvent.setup();
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
 
       await user.hover(screen.getByRole('button', { name: /^T\.2:/ }));
 
@@ -45,7 +45,7 @@ describe(Chart, () => {
 
     it('when a circle is selected, draws its blocker chain at reduced weight and keeps a faded circle selectable', async () => {
       const user = userEvent.setup();
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
 
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
       await user.unhover(screen.getByRole('button', { name: /^T\.1:/ }));
@@ -60,7 +60,7 @@ describe(Chart, () => {
     it('lightly fades an unrelated gutter row while a circle is hovered', async () => {
       const user = userEvent.setup();
       const { [`${REPO}#5`]: _, ...scoresWithoutFive } = chainScores;
-      renderChart(chainItems, {}, scoresWithoutFive);
+      renderChart(chainItems, { scores: scoresWithoutFive });
 
       await user.hover(screen.getByRole('button', { name: /^T\.2:/ }));
 
@@ -71,7 +71,7 @@ describe(Chart, () => {
 
     it('fades nothing while a circle without relations is selected', async () => {
       const user = userEvent.setup();
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
 
       await user.click(screen.getByRole('button', { name: /^T\.5:/ }));
 
@@ -84,7 +84,7 @@ describe(Chart, () => {
 
     it('with All edges on, draws every edge once, faintly when nothing is focused', async () => {
       const user = userEvent.setup();
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
       const allEdges = screen.getByRole('switch', { name: 'All edges' });
 
       await user.click(allEdges);
@@ -116,7 +116,7 @@ describe(Chart, () => {
         buildItem({ number: 1, relations: [relate('blocking', 2)] }),
         buildItem({ number: 2, relations: [relate('blocking', 1)] }),
       ];
-      renderChart(cycle, {}, { [`${REPO}#1`]: place(1, 1), [`${REPO}#2`]: place(3, 3) });
+      renderChart(cycle, { scores: { [`${REPO}#1`]: place(1, 1), [`${REPO}#2`]: place(3, 3) } });
 
       await user.hover(screen.getByRole('button', { name: /^T\.1:/ }));
 
@@ -125,7 +125,7 @@ describe(Chart, () => {
 
     it('rings a blocked item, in its cell and in the gutter, and names it blocked', () => {
       const inGutter = buildItem({ number: 6, relations: [relate('blocked-by', 1)] });
-      renderChart([...chainItems, inGutter], {}, chainScores);
+      renderChart([...chainItems, inGutter], { scores: chainScores });
 
       const circle = screen.getByRole('button', { name: /^T\.2:.*, blocked$/ });
       expect(hasMark(circle, 'tr-node-blocked')).toBe(true);
@@ -138,7 +138,7 @@ describe(Chart, () => {
 
     it('while nothing is hovered or selected, shows no item in the pane', async () => {
       const user = userEvent.setup();
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
 
       expect(getPane()).toHaveTextContent('No item selected');
       expect(getPane()).not.toHaveTextContent('Issue 5');
@@ -150,7 +150,7 @@ describe(Chart, () => {
 
     it("when a relation row in the pane is hovered, rings that row's circle", async () => {
       const user = userEvent.setup();
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
       await user.click(screen.getByRole('button', { name: /^T\.2:/ }));
 
       const row = within(getPane()).getByRole('button', { name: /T\.3 Issue 3/ });
@@ -163,7 +163,7 @@ describe(Chart, () => {
 
     it("ends a relation row's highlight when the pane leaves its item under the pointer", async () => {
       const user = userEvent.setup();
-      renderChart(chainItems, {}, chainScores);
+      renderChart(chainItems, { scores: chainScores });
       await user.click(screen.getByRole('button', { name: /^T\.2:/ }));
       await user.hover(within(getPane()).getByRole('button', { name: /T\.3 Issue 3/ }));
 

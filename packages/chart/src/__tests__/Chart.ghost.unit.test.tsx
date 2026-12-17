@@ -26,14 +26,14 @@ const CA = 'williamthorsen/codeassembly';
 describe(Chart, () => {
   describe('with a hidden done item at the end of an edge', () => {
     it('draws no ghost at rest', () => {
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
 
       expect(screen.queryByRole('button', { name: GHOST_NAME })).not.toBeInTheDocument();
     });
 
     it('draws a ghost with the edge to it while the related item is hovered, without moving the circle', async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
       const circle = screen.getByRole('button', { name: /^T\.1:/ });
       const position = circle.getAttribute('transform');
 
@@ -47,7 +47,7 @@ describe(Chart, () => {
     it('draws the ghost of an unsized item as a done circle with a dotted work-type border and no other mark', async () => {
       const user = userEvent.setup();
       const bugItems = items.map((item) => (item.number === 2 ? { ...item, labels: ['bug'] } : item));
-      renderChart(bugItems, {}, scores);
+      renderChart(bugItems, { scores });
 
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
@@ -67,7 +67,9 @@ describe(Chart, () => {
     it('draws the ghost of a sized item with a solid border', async () => {
       const user = userEvent.setup();
       const at = '2026-11-08T00:00:00.000Z';
-      renderChart(items, {}, { ...scores, [`${REPO}#2`]: { ...place(4, 4), effort: { score: 8, by: 'author', at } } });
+      renderChart(items, {
+        scores: { ...scores, [`${REPO}#2`]: { ...place(4, 4), effort: { score: 8, by: 'author', at } } },
+      });
 
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
@@ -76,7 +78,7 @@ describe(Chart, () => {
 
     it('draws no ghost for an unscored done item or an unrelated one', async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
 
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
@@ -86,7 +88,7 @@ describe(Chart, () => {
 
     it('when the ghost is clicked, selects and reveals that item alone and leaves Done off', async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
       await user.click(screen.getByRole('button', { name: GHOST_NAME }));
@@ -99,7 +101,7 @@ describe(Chart, () => {
     it('is reached by Tab from the selected circle, past the other circles, and reveals by Enter', async () => {
       const user = userEvent.setup();
       // T.5 is a visible circle that follows T.1 in the matrix; focusing it would move the edges to it.
-      renderChart([...items, buildItem({ number: 5 })], {}, { ...scores, [`${REPO}#5`]: place(2, 2) });
+      renderChart([...items, buildItem({ number: 5 })], { scores: { ...scores, [`${REPO}#5`]: place(2, 2) } });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
       await user.tab();
@@ -112,7 +114,7 @@ describe(Chart, () => {
 
     it('draws no ghost for an edge from an item in a gutter, which draws no edge', async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, { [`${REPO}#2`]: place(4, 4) });
+      renderChart(items, { scores: { [`${REPO}#2`]: place(4, 4) } });
 
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
@@ -121,7 +123,7 @@ describe(Chart, () => {
 
     it('hides the revealed item again at the next filter-bar change', async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
       await user.click(screen.getByRole('button', { name: GHOST_NAME }));
 
@@ -132,7 +134,7 @@ describe(Chart, () => {
 
     it('ends a running review when the ghost is activated', async () => {
       const user = userEvent.setup();
-      renderChart([...items, buildItem({ number: 5 })], {}, scores);
+      renderChart([...items, buildItem({ number: 5 })], { scores });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
       await user.click(screen.getByRole('button', { name: /^Review unscored/ }));
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
@@ -166,7 +168,7 @@ describe(Chart, () => {
 
     it('draws a hollow ghost for each scored one while the related item is selected, without moving the circle', async () => {
       const user = userEvent.setup();
-      renderChart(backlogItems, {}, backlogScores);
+      renderChart(backlogItems, { scores: backlogScores });
       const circle = screen.getByRole('button', { name: /^T\.1:/ });
       const position = circle.getAttribute('transform');
 
@@ -180,7 +182,7 @@ describe(Chart, () => {
 
     it('draws no ghost for an unscored one', async () => {
       const user = userEvent.setup();
-      renderChart(backlogItems, {}, backlogScores);
+      renderChart(backlogItems, { scores: backlogScores });
 
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
@@ -189,7 +191,7 @@ describe(Chart, () => {
 
     it('when the ghost is clicked, selects and reveals that item alone and leaves Backlog off', async () => {
       const user = userEvent.setup();
-      renderChart(backlogItems, {}, backlogScores);
+      renderChart(backlogItems, { scores: backlogScores });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
 
       await user.click(screen.getByRole('button', { name: BLOCKER_NAME }));
@@ -201,7 +203,7 @@ describe(Chart, () => {
 
     it('hides the revealed item again at the next filter-bar change', async () => {
       const user = userEvent.setup();
-      renderChart(backlogItems, {}, backlogScores);
+      renderChart(backlogItems, { scores: backlogScores });
       await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
       await user.click(screen.getByRole('button', { name: BLOCKER_NAME }));
 
@@ -222,7 +224,7 @@ describe(Chart, () => {
 
     it('draws no ghost or edge for the loaded done item, and lists both relations in the pane', async () => {
       const user = userEvent.setup();
-      renderChart(crossItems, ABBREVIATIONS, crossScores);
+      renderChart(crossItems, { abbreviations: ABBREVIATIONS, scores: crossScores });
       await chooseRepos(user, 'top-right (T)');
 
       await user.click(screen.getByRole('button', { name: /^1:/ }));
@@ -235,9 +237,12 @@ describe(Chart, () => {
 
     it('fades nothing while the focused item relates only to items off the board', async () => {
       const user = userEvent.setup();
-      renderChart([...crossItems, buildItem({ number: 5 })], ABBREVIATIONS, {
-        ...crossScores,
-        [`${REPO}#5`]: place(2, 2),
+      renderChart([...crossItems, buildItem({ number: 5 })], {
+        abbreviations: ABBREVIATIONS,
+        scores: {
+          ...crossScores,
+          [`${REPO}#5`]: place(2, 2),
+        },
       });
       await chooseRepos(user, 'top-right (T)');
 
@@ -248,7 +253,7 @@ describe(Chart, () => {
 
     it('rings the item that the unloaded open item blocks', async () => {
       const user = userEvent.setup();
-      renderChart(crossItems, ABBREVIATIONS, crossScores);
+      renderChart(crossItems, { abbreviations: ABBREVIATIONS, scores: crossScores });
 
       await chooseRepos(user, 'top-right (T)');
 

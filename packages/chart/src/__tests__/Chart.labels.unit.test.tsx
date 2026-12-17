@@ -36,13 +36,11 @@ describe(Chart, () => {
     });
 
     it('ranks a stored score above the label', async () => {
-      renderChart(
-        [buildItem({ number: 1, labels: ['urgency:high', 'value:must-have'] })],
-        {},
-        {
+      renderChart([buildItem({ number: 1, labels: ['urgency:high', 'value:must-have'] })], {
+        scores: {
           [`${REPO}#1`]: { value: { score: 'nice-to-have', by: 'author', at: AT } },
         },
-      );
+      });
       await userEvent.setup().click(screen.getByRole('button', { name: /^T\.1:/ }));
 
       expect(within(getGroup('Value')).getByRole('radio', { name: 'Nice to have' })).toBeChecked();
@@ -104,13 +102,11 @@ describe(Chart, () => {
     });
 
     it('ranks a stored effort above the label', async () => {
-      renderChart(
-        [buildItem({ number: 1, labels: LABELS })],
-        {},
-        {
+      renderChart([buildItem({ number: 1, labels: LABELS })], {
+        scores: {
           [`${REPO}#1`]: { effort: { score: 2, by: 'author', at: AT } },
         },
-      );
+      });
       await userEvent.setup().click(screen.getByRole('button', { name: /^T\.1:/ }));
 
       expect(readRadius(screen.getByRole('button', { name: /^T\.1:/ }))).toBeCloseTo(sizeCircle(2).r);

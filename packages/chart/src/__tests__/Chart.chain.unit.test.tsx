@@ -29,7 +29,7 @@ const SCORES: Record<string, ItemScores> = {
 describe('Chart longest chain', () => {
   it('fades every item outside the chain, in the cells and the gutters, and draws its edges at full weight', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, ABBREVIATIONS, SCORES);
+    renderChart(ITEMS, { abbreviations: ABBREVIATIONS, scores: SCORES });
 
     await showChain(user);
 
@@ -43,7 +43,7 @@ describe('Chart longest chain', () => {
 
   it('keeps a faded circle selectable, never fades the selected one, and keeps its neighbours faded', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, ABBREVIATIONS, SCORES);
+    renderChart(ITEMS, { abbreviations: ABBREVIATIONS, scores: SCORES });
     await showChain(user);
 
     await user.click(getCircle('c.4'));
@@ -56,7 +56,7 @@ describe('Chart longest chain', () => {
 
   it('shows the chain’s length in the strip, whose End button turns the view off', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, ABBREVIATIONS, SCORES);
+    renderChart(ITEMS, { abbreviations: ABBREVIATIONS, scores: SCORES });
     await showChain(user);
     const status = screen.getByRole('toolbar', { name: 'Longest chain' });
     expect(status).toHaveTextContent('Longest chain · 3 items');
@@ -70,7 +70,7 @@ describe('Chart longest chain', () => {
 
   it('ends the chain view when a review starts, and ends a review when the chain view is turned on', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, ABBREVIATIONS, SCORES);
+    renderChart(ITEMS, { abbreviations: ABBREVIATIONS, scores: SCORES });
     await showChain(user);
 
     await user.click(screen.getByRole('button', { name: /^Review unscored/ }));
@@ -86,7 +86,7 @@ describe('Chart longest chain', () => {
 
   it('recomputes the chain on a filter change, and turns the view off when no chain remains', async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, ABBREVIATIONS, SCORES);
+    renderChart(ITEMS, { abbreviations: ABBREVIATIONS, scores: SCORES });
     await showChain(user);
 
     await chooseRepos(user, 'codeassembly (c)');
