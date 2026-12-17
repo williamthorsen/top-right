@@ -9,7 +9,7 @@ import { getPane } from '../test-utils/chart-queries.ts';
 describe(ItemTable, () => {
   it("selects a row's item on a click, marking its circle and showing it in the pane", async () => {
     const user = userEvent.setup();
-    renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], {}, { [`${REPO}#2`]: place(3, 3) });
+    renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], { scores: { [`${REPO}#2`]: place(3, 3) } });
 
     await user.click(getRow('Issue 2'));
 
@@ -19,7 +19,7 @@ describe(ItemTable, () => {
 
   it('marks the row of the circle that is selected on the chart', async () => {
     const user = userEvent.setup();
-    renderChart([buildItem({ number: 1 })], {}, { [`${REPO}#1`]: place(3, 3) });
+    renderChart([buildItem({ number: 1 })], { scores: { [`${REPO}#1`]: place(3, 3) } });
     expect(getRow('Issue 1')).not.toHaveAttribute('aria-current');
 
     await user.click(screen.getByRole('button', { name: /^T\.1:/ }));
@@ -38,7 +38,7 @@ describe(ItemTable, () => {
 
   it("scrolls the table's pane alone to the row of the circle that is selected on the chart", async () => {
     const user = userEvent.setup();
-    renderChart([buildItem({ number: 1 })], {}, { [`${REPO}#1`]: place(3, 3) });
+    renderChart([buildItem({ number: 1 })], { scores: { [`${REPO}#1`]: place(3, 3) } });
     // jsdom lays nothing out, so the pane and the row report a row 100px below the pane's 100px view.
     // eslint-disable-next-line testing-library/no-node-access -- the pane has no role to query.
     const pane = document.querySelector<HTMLElement>('.tr-table-pane');
@@ -55,7 +55,7 @@ describe(ItemTable, () => {
 
   it("keeps the pane's sideways scroll when it scrolls a row that is wider than the pane into view", async () => {
     const user = userEvent.setup();
-    renderChart([buildItem({ number: 1 })], {}, { [`${REPO}#1`]: place(3, 3) });
+    renderChart([buildItem({ number: 1 })], { scores: { [`${REPO}#1`]: place(3, 3) } });
     // The pane shows 100px of a 300px table from 150px in, so the row starts 150px left of the view.
     // eslint-disable-next-line testing-library/no-node-access -- the pane has no role to query.
     const pane = document.querySelector<HTMLElement>('.tr-table-pane');
@@ -71,7 +71,7 @@ describe(ItemTable, () => {
   });
 
   it('shows urgency and value by their level names', () => {
-    renderChart([buildItem({ number: 1 })], {}, { [`${REPO}#1`]: place(3, 4) });
+    renderChart([buildItem({ number: 1 })], { scores: { [`${REPO}#1`]: place(3, 4) } });
 
     const row = screen.getByRole('row', { name: /Issue 1/ });
     expect(within(row).getByRole('cell', { name: 'High' })).toBeInTheDocument();
@@ -86,7 +86,9 @@ describe(ItemTable, () => {
 
   it('shows progress as a percentage', () => {
     const at = '2026-11-08T00:00:00.000Z';
-    renderChart([buildItem({ number: 1 })], {}, { [`${REPO}#1`]: { progress: { score: 0.35, by: 'author', at } } });
+    renderChart([buildItem({ number: 1 })], {
+      scores: { [`${REPO}#1`]: { progress: { score: 0.35, by: 'author', at } } },
+    });
 
     expect(
       within(screen.getByRole('row', { name: /Issue 1/ })).getByRole('cell', { name: '35 %' }),
@@ -95,11 +97,9 @@ describe(ItemTable, () => {
 
   it('sorts by a column ascending, then descending, and marks the sorted column', async () => {
     const user = userEvent.setup();
-    renderChart(
-      [buildItem({ number: 1 }), buildItem({ number: 2 }), buildItem({ number: 3 })],
-      {},
-      { [`${REPO}#1`]: place(2, 1), [`${REPO}#3`]: place(4, 1) },
-    );
+    renderChart([buildItem({ number: 1 }), buildItem({ number: 2 }), buildItem({ number: 3 })], {
+      scores: { [`${REPO}#1`]: place(2, 1), [`${REPO}#3`]: place(4, 1) },
+    });
     const header = screen.getByRole('columnheader', { name: /^Urgency/ });
 
     await user.click(within(header).getByRole('button'));

@@ -46,7 +46,7 @@ describe(Chart, () => {
 
     it("smoothly scrolls the gutter row of an item selected in the table into the chart's view", async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
 
       await user.click(within(getTable()).getByRole('button', { name: 'Issue 2' }));
 
@@ -56,7 +56,7 @@ describe(Chart, () => {
     it('scrolls instantly when the reader prefers reduced motion', async () => {
       prefersReducedMotion = true;
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
 
       await user.click(within(getTable()).getByRole('button', { name: 'Issue 2' }));
 
@@ -65,7 +65,7 @@ describe(Chart, () => {
 
     it('scrolls the circle of a scored item selected in the table into view', async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
 
       await user.click(within(getTable()).getByRole('button', { name: 'Issue 3' }));
 
@@ -74,7 +74,7 @@ describe(Chart, () => {
 
     it('scrolls the gutter row of an item selected through a relation row in the pane into view', async () => {
       const user = userEvent.setup();
-      renderChart(items, {}, scores);
+      renderChart(items, { scores });
       await user.click(getMark(1));
 
       await user.click(within(getPane()).getByRole('button', { name: /^T\.2 Issue 2/ }));

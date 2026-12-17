@@ -23,7 +23,7 @@ const agentSchema = z
   .strict()
   .refine((agent) => agent.harness === 'claude-code' || agent.model === undefined, {
     path: ['model'],
-    message: 'only the claude-code harness takes a model',
+    error: 'only the claude-code harness takes a model',
   });
 
 const configSchema = z

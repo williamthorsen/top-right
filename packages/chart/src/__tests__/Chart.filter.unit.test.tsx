@@ -26,8 +26,7 @@ describe(Chart, () => {
           buildItem({ number: 3, repo: CA }),
           buildItem({ number: 4, repo: CA }),
         ],
-        ABBREVIATIONS,
-        { [`${REPO}#1`]: place(3, 3), [`${CA}#3`]: place(4, 4) },
+        { abbreviations: ABBREVIATIONS, scores: { [`${REPO}#1`]: place(3, 3), [`${CA}#3`]: place(4, 4) } },
       );
       expect(screen.getByRole('button', { name: /^ca\.3:/ })).toBeInTheDocument();
 
@@ -41,7 +40,7 @@ describe(Chart, () => {
 
     it('offers All repos, then each repo by name and abbreviation, sorted by name, without a Collections group', async () => {
       const user = userEvent.setup();
-      renderChart([buildItem({ number: 1 })], ABBREVIATIONS);
+      renderChart([buildItem({ number: 1 })], { abbreviations: ABBREVIATIONS });
       expect(getReposButton()).toHaveAccessibleName('Repos: All repos');
 
       await user.click(getReposButton());
@@ -59,7 +58,7 @@ describe(Chart, () => {
     it('offers two repos that share a name and an abbreviation as separate items', async () => {
       const user = userEvent.setup();
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      renderChart([buildItem({ number: 1 })], { 'alice/tools': 'T', 'bob/tools': 'T' });
+      renderChart([buildItem({ number: 1 })], { abbreviations: { 'alice/tools': 'T', 'bob/tools': 'T' } });
 
       await user.click(getReposButton());
 
@@ -70,7 +69,7 @@ describe(Chart, () => {
 
     it('when In progress is turned off, removes the items in progress and keeps the counts', async () => {
       const user = userEvent.setup();
-      renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], {}, {}, { [`${REPO}#2`]: IN_PROGRESS });
+      renderChart([buildItem({ number: 1 }), buildItem({ number: 2 })], { overrides: { [`${REPO}#2`]: IN_PROGRESS } });
       const toggle = screen.getByRole('button', { name: /^In progress/ });
       expect(toggle).toBePressed();
 
@@ -123,12 +122,10 @@ describe(Chart, () => {
 
     it('counts each status within the repo filter', async () => {
       const user = userEvent.setup();
-      renderChart(
-        [buildItem({ number: 1 }), buildItem({ number: 2 }), buildItem({ number: 3, repo: CA })],
-        ABBREVIATIONS,
-        {},
-        { [`${REPO}#2`]: IN_PROGRESS },
-      );
+      renderChart([buildItem({ number: 1 }), buildItem({ number: 2 }), buildItem({ number: 3, repo: CA })], {
+        abbreviations: ABBREVIATIONS,
+        overrides: { [`${REPO}#2`]: IN_PROGRESS },
+      });
       expect(screen.getByRole('button', { name: /^To do/ })).toHaveAccessibleName('To do 2');
 
       await chooseRepos(user, 'codeassembly (ca)');
@@ -139,7 +136,7 @@ describe(Chart, () => {
 
     it('counts the review queues over the filtered items only', async () => {
       const user = userEvent.setup();
-      renderChart([buildItem({ number: 1 }), buildItem({ number: 2, repo: CA })], ABBREVIATIONS);
+      renderChart([buildItem({ number: 1 }), buildItem({ number: 2, repo: CA })], { abbreviations: ABBREVIATIONS });
       expect(screen.getByRole('button', { name: 'Review unscored (2)' })).toBeInTheDocument();
 
       await chooseRepos(user, 'top-right (tr)');
@@ -149,7 +146,7 @@ describe(Chart, () => {
 
     it('ends a running review on a filter change, and clears a selection that the filter hides', async () => {
       const user = userEvent.setup();
-      renderChart([buildItem({ number: 1 }), buildItem({ number: 2, repo: CA })], ABBREVIATIONS);
+      renderChart([buildItem({ number: 1 }), buildItem({ number: 2, repo: CA })], { abbreviations: ABBREVIATIONS });
       await user.click(screen.getByRole('button', { name: 'Review unscored (2)' }));
       expect(screen.getByRole('button', { name: /^ca\.2:/ })).toBePressed();
 
@@ -178,10 +175,9 @@ describe(Chart, () => {
     it('keeps listing a relation to a filtered-out item in the pane, by its abbreviated id', async () => {
       const user = userEvent.setup();
       const blocker = buildItem({ number: 2, repo: CA });
-      renderChart(
-        [buildItem({ number: 1, relations: [{ kind: 'blocked-by', ref: blocker }] }), blocker],
-        ABBREVIATIONS,
-      );
+      renderChart([buildItem({ number: 1, relations: [{ kind: 'blocked-by', ref: blocker }] }), blocker], {
+        abbreviations: ABBREVIATIONS,
+      });
 
       await chooseRepos(user, 'top-right (tr)');
       await user.click(screen.getByRole('button', { name: /^1:/ }));

@@ -181,7 +181,7 @@ describe('Chart cell callouts', () => {
       const items = Array.from({ length: count }, (_, index) =>
         buildItem({ number: index + 1, title: `Issue ${index + 1}` }),
       );
-      renderCalloutHost(items, {});
+      renderCalloutHost({ items, scores: {} });
 
       hoverCorner(0, 0);
       elapse(CALLOUT_DWELL);
@@ -269,10 +269,12 @@ function listCallouts(): string[] {
 }
 
 /** Renders the chart with a host spy for selection, and gives the SVG a 1× box at the viewport's origin. */
-function renderCalloutHost(
-  items: readonly WorkItem[] = ITEMS,
-  scores: Record<string, ItemScores> = SCORES,
-): { onSelectedKeyChange: ReturnType<typeof vi.fn> } {
+function renderCalloutHost({
+  items = ITEMS,
+  scores = SCORES,
+}: { items?: readonly WorkItem[]; scores?: Record<string, ItemScores> } = {}): {
+  onSelectedKeyChange: ReturnType<typeof vi.fn>;
+} {
   const onSelectedKeyChange = vi.fn();
   render(
     <Chart

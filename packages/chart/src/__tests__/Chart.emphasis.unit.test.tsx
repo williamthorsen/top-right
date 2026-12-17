@@ -36,7 +36,7 @@ describe('Chart emphasis', () => {
   describe('while a table row is hovered', () => {
     it("marks the row's circle and fades every other item softly", async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       await user.hover(getTableRow('Issue 2'));
 
@@ -54,7 +54,7 @@ describe('Chart emphasis', () => {
 
     it("marks a gutter row's item and fades the circles", async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       await user.hover(getTableRow('Issue 4'));
 
@@ -65,7 +65,7 @@ describe('Chart emphasis', () => {
 
     it("replaces the selection's focus fade, without fading the selected item", async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
       await user.click(getCircle(1));
       expect(getCircle(3)).not.toHaveAttribute('data-fade');
 
@@ -90,7 +90,7 @@ describe('Chart emphasis', () => {
 
   it("marks a relation row's item and fades the rest softly while the row is hovered", async () => {
     const user = userEvent.setup();
-    renderChart(ITEMS, {}, SCORES);
+    renderChart(ITEMS, { scores: SCORES });
     await user.click(getCircle(1));
 
     await user.hover(within(getPane()).getByRole('button', { name: /Issue 3/ }));
@@ -114,7 +114,7 @@ describe('Chart emphasis', () => {
       }),
       buildItem({ number: 2 }),
     ];
-    renderChart(items, {}, { [`${REPO}#1`]: place(2, 2), [`${REPO}#2`]: place(4, 4) });
+    renderChart(items, { scores: { [`${REPO}#1`]: place(2, 2), [`${REPO}#2`]: place(4, 4) } });
     await user.click(getCircle(1));
 
     await user.hover(within(getPane()).getByRole('link', { name: /Issue 9/ }));
@@ -153,7 +153,7 @@ describe('Chart emphasis', () => {
 
     it('pulses a copy of the circle of an item selected in the table, growing it to 1.2×', async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       await user.click(getTableTitle('Issue 2'));
 
@@ -164,7 +164,7 @@ describe('Chart emphasis', () => {
 
     it('removes the copy once its pulse finishes', async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
       await user.click(getTableTitle('Issue 2'));
 
       act(() => animations[0]?.finish());
@@ -174,7 +174,7 @@ describe('Chart emphasis', () => {
 
     it('pulses the gutter row of an unscored item selected in the table by less', async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       await user.click(getTableTitle('Issue 4'));
 
@@ -185,7 +185,7 @@ describe('Chart emphasis', () => {
 
     it('pulses an item selected from a relation row', async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
       await user.click(getCircle(1));
 
       await user.click(within(getPane()).getByRole('button', { name: /Issue 3/ }));
@@ -211,7 +211,7 @@ describe('Chart emphasis', () => {
         scrolledChart = chart;
         return [chart];
       });
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       await user.click(getTableTitle('Issue 2'));
       expect(animations).toHaveLength(0);
@@ -224,7 +224,7 @@ describe('Chart emphasis', () => {
     it('pulses once the wait times out when the browser fires no scroll end', () => {
       vi.useFakeTimers();
       vi.mocked(scrollIntoChartView).mockImplementation((_element, chart) => [chart]);
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       fireEvent.click(getTableTitle('Issue 2'));
       act(() => {
@@ -249,7 +249,7 @@ describe('Chart emphasis', () => {
 
     it('plays no pulse for a selection made in the matrix', async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       await user.click(getCircle(1));
       await user.click(getGutterButton(4));
@@ -259,7 +259,7 @@ describe('Chart emphasis', () => {
 
     it('pulses a later selection from the table after a click on the item already selected', async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
       await user.click(getCircle(1));
       act(() => getCircle(1).focus());
       await user.keyboard('{Enter}');
@@ -273,7 +273,7 @@ describe('Chart emphasis', () => {
     it('plays no pulse when the reader prefers reduced motion', async () => {
       prefersReducedMotion = true;
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
 
       await user.click(getTableTitle('Issue 2'));
 
@@ -283,7 +283,7 @@ describe('Chart emphasis', () => {
 
     it('cancels a playing pulse when the selection changes again', async () => {
       const user = userEvent.setup();
-      renderChart(ITEMS, {}, SCORES);
+      renderChart(ITEMS, { scores: SCORES });
       await user.click(getTableTitle('Issue 2'));
 
       await user.click(getTableTitle('Issue 3'));
@@ -307,7 +307,7 @@ describe('Chart emphasis', () => {
         }),
         buildItem({ number: 2, state: 'closed' }),
       ];
-      renderChart(items, {}, { [`${REPO}#1`]: place(2, 2), [`${REPO}#2`]: place(3, 3) });
+      renderChart(items, { scores: { [`${REPO}#1`]: place(2, 2), [`${REPO}#2`]: place(3, 3) } });
       await user.click(getCircle(1));
 
       await user.click(screen.getByRole('button', { name: 'T.2: Issue 2, done, hidden' }));
