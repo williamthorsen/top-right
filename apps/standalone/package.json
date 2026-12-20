@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.118.1",
-    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@top-right/adapter-github": "workspace:*",
     "@top-right/chart": "workspace:*",
     "@top-right/model": "workspace:*",
@@ -34,7 +34,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",

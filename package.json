@@ -29,9 +29,9 @@
     "@williamthorsen/strict-lint": "16.1.0",
     "@williamthorsen/toolbelt.objects": "5.0.0",
     "@williamthorsen/tsconfig": "0.14.1",
-    "codeassembly": "0.23.1",
+    "codeassembly": "0.24.0",
     "eslint": "10.17.0",
-    "eslint-plugin-jest-dom": "5.12.2",
+    "eslint-plugin-jest-dom": "5.12.4",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -48,7 +48,7 @@
     "yaml": "2.9.1",
     "zod": "catalog:"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=26"
   }
