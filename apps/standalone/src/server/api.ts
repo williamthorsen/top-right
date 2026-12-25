@@ -12,6 +12,7 @@ import { createItemRoutes } from './item-routes.ts';
 import type { ItemsCache } from './items-cache.ts';
 import { createLabelRoutes, type LabelCreator } from './label-routes.ts';
 import type { LabelWriter } from './label-write.ts';
+import { createRepoRoutes, type RepoEditor } from './repo-routes.ts';
 import { findRefusal } from './request-guard.ts';
 import type { RouteTable } from './route-table.ts';
 import { createSettingsRoutes } from './settings-routes.ts';
@@ -33,6 +34,8 @@ export interface ApiOptions {
    * an edit of the config file changes them while the host runs.
    */
   repos: () => readonly string[];
+  /** Edits the config file's repository list; without it, the host has no route that edits the list. */
+  repoEditor?: RepoEditor | undefined;
   /** Returns how a repository tracks In progress; without one, the host keeps an item's status as an override. */
   statusStrategyFor?: ((repo: string) => StatusStrategy | undefined) | undefined;
   store: Store;
@@ -50,6 +53,7 @@ export function createApiHandler({
   labelCreator,
   labelWriter,
   repos,
+  repoEditor,
   statusStrategyFor,
   store,
   userId,
@@ -68,6 +72,7 @@ export function createApiHandler({
       now,
     }),
     ...(labelCreator && createLabelRoutes({ labelCreator, repos, store, userId })),
+    ...(repoEditor && createRepoRoutes({ configPath, editor: repoEditor, repos })),
     ...(agent && {
       ...createAgentRoutes({
         agent,

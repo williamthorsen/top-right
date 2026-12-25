@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,12 +11,14 @@ import {
   createLabels,
   fetchIssues,
   fetchIssuesOfRepos,
+  fetchRepositoryName,
   fetchViewerLogin,
   type GraphqlRequest,
   updateIssueLabels,
 } from '@top-right/adapter-github';
 import type { WorkItem } from '@top-right/model';
 import { describeError } from '@williamthorsen/toolbelt.errors';
+import { writeAtomic } from '@williamthorsen/toolbelt.filesystem/candidate';
 
 import { type AgentConfig, computeClosedSince, formatAbbreviationNotice, readConfig } from './config.ts';
 import { resolveDatabasePath } from './database-path.ts';
@@ -24,6 +27,7 @@ import { createHostConfigHolder, type HostConfigHolder } from './host-config.ts'
 import type { LabelCreator } from './label-routes.ts';
 import type { LabelWriter } from './label-write.ts';
 import { resolveProjectStrategies } from './project-strategies.ts';
+import type { RepoEditor } from './repo-routes.ts';
 import { openSqliteStore, type SqliteStore } from './sqlite-store.ts';
 import { StartupError } from './startup-error.ts';
 import { resolveToken } from './token.ts';
@@ -49,6 +53,8 @@ export interface HostContext {
   loadItems: () => Promise<WorkItem[]>;
   /** Reads one configured repository's issues as `loadItems` reads each repository's. */
   loadRepo: (repo: string) => Promise<WorkItem[]>;
+  /** Edits the config file's repository list and applies the edit to `hostConfig`. */
+  repoEditor: RepoEditor;
   store: SqliteStore;
   /** The user whose scores are read and written, as `github:<login>`. */
   userId: string;
@@ -97,6 +103,12 @@ export async function openHostContext(): Promise<HostContext> {
         closedSince: computeClosedSince(new Date(), hostConfig.config().closedWindowDays),
         status: statusStrategyFor(repo),
       }),
+    repoEditor: {
+      readRepository: (repo) => fetchRepositoryName(request, repo),
+      readConfigText: () => readFile(CONFIG_PATH, 'utf8'),
+      writeConfigText: (text) => writeAtomic(CONFIG_PATH, text),
+      prepare: hostConfig.prepare,
+    },
     store,
     userId,
   };

@@ -77,6 +77,20 @@ export const createLabelsResponseSchema = z.object({ repo: z.string(), created: 
 /** The body of `POST /api/items/read` or `POST /api/items/refresh`: the repositories whose issues to return. */
 export const repoReadsRequestSchema = z.object({ repos: z.array(z.string().min(1)) });
 
+const repoNameSchema = z
+  .string()
+  .trim()
+  .regex(/^[\w.-]+\/[\w.-]+$/, 'expected owner/name');
+
+/** The body of `POST /api/repos`: one repository to add to the config file's list, or one to remove from it. */
+export const reposEditRequestSchema = z.union([
+  z.object({ add: repoNameSchema }).strict(),
+  z.object({ remove: repoNameSchema }).strict(),
+]);
+
+/** The body of a successful `POST /api/repos`: the repositories that the config file lists after the edit. */
+export const reposEditResponseSchema = z.object({ repos: z.array(z.string()) });
+
 /** The body of `POST /api/scores`: one or more of an item's scores. */
 export const scoresRequestSchema = z.object({
   itemKey: z.string().min(1),
