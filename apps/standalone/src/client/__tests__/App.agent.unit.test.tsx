@@ -8,7 +8,7 @@ import type { ItemsResponse } from '#src/shared/items-response.ts';
 
 import { App } from '../App.tsx';
 import { setUpAppEnvironment } from '../test-utils/app-environment.ts';
-import { ITEM_KEY, ITEMS } from '../test-utils/app-fixtures.ts';
+import { AT, ITEM_KEY, ITEMS, REPO } from '../test-utils/app-fixtures.ts';
 import { stubFetch } from '../test-utils/fetch-stub.ts';
 
 setUpAppEnvironment();
@@ -35,6 +35,30 @@ const SUGGESTED_RUN: AgentEvent[] = [
     scores: SUGGESTED_SCORES,
   },
   { type: 'ended', outcome: 'suggested' },
+];
+
+const OTHER_REPO = 'williamthorsen/toolbelt';
+const OTHER_ITEM = {
+  ...ITEMS.items[0],
+  repo: OTHER_REPO,
+  number: 3,
+  title: 'Share the helpers',
+  url: `https://github.com/${OTHER_REPO}/issues/3`,
+  createdAt: '2026-11-01T09:00:00Z',
+  state: 'open' as const,
+  labels: [],
+  relations: [],
+};
+const WITH_TWO_REPOS: ItemsResponse = {
+  ...WITH_AGENT,
+  items: [...ITEMS.items, OTHER_ITEM],
+  abbreviations: { [REPO]: 'T', [OTHER_REPO]: 'B' },
+  reads: { [REPO]: { readAt: AT, isStale: false }, [OTHER_REPO]: { readAt: AT, isStale: false } },
+};
+const FILTERED_RUN: AgentEvent[] = [
+  { type: 'started', at: RUN_AT },
+  { type: 'filtered', repos: [REPO], reason: 'Only top-right has new issues' },
+  { type: 'ended', outcome: 'filtered' },
 ];
 
 const COMMANDED_RUN: AgentEvent[] = [
@@ -195,6 +219,60 @@ describe('the agent in the app', () => {
     expect(pane).not.toHaveTextContent('Blocks the release');
   });
 
+  it('shows the repositories that the agent chose, names what it hid, and undoes the selection', async () => {
+    const user = userEvent.setup();
+    stubTwoRepos(() => streamEvents(FILTERED_RUN));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+
+    await user.click(screen.getByRole('button', { name: 'Score the unscored items' }));
+
+    expect(await screen.findByText('Showing 1 repository')).toBeInTheDocument();
+    expect(screen.getByText(/^Hidden:/)).toHaveTextContent('Hidden: toolbelt (B)');
+    expect(screen.getByRole('button', { name: 'Repos: top-right' })).toBeInTheDocument();
+    expect(readPostedBody('/api/agent/run')).toStrictEqual({ prompt: expect.any(String) });
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(screen.getByRole('button', { name: 'Repos: All repos' })).toBeInTheDocument();
+    expect(screen.getByText('Undone')).toBeInTheDocument();
+  });
+
+  it('withdraws Undo once the author changes the selection, and sends the shown repositories with a prompt', async () => {
+    const user = userEvent.setup();
+    stubTwoRepos(() => streamEvents(FILTERED_RUN));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+    await user.click(screen.getByRole('button', { name: 'Score the unscored items' }));
+    await screen.findByText('Showing 1 repository');
+
+    await user.click(screen.getByRole('button', { name: 'Repos: top-right' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /toolbelt/ }));
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Score the unscored items' }));
+    expect(readLastPostedBody('/api/agent/run')).toMatchObject({ shownRepos: [REPO, OTHER_REPO] });
+  });
+
+  it('restores the earlier selection when a run that changed it is cancelled', async () => {
+    const user = userEvent.setup();
+    const { promise: afterCancel, resolve: endRun } = Promise.withResolvers<readonly AgentEvent[]>();
+    stubTwoRepos(
+      () => streamEvents(FILTERED_RUN.slice(0, -1), afterCancel),
+      () => endRun([{ type: 'ended', outcome: 'cancelled' }]),
+    );
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+    await user.click(screen.getByRole('button', { name: 'Score the unscored items' }));
+    expect(await screen.findByRole('button', { name: 'Repos: top-right' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('Cancelled.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Repos: All repos' })).toBeInTheDocument();
+  });
+
   it('reports a run that the host refuses', async () => {
     const user = userEvent.setup();
     stubFetch((path) =>
@@ -248,6 +326,12 @@ describe('the agent in the app', () => {
 });
 
 // region | Helpers
+/** Returns the body that the page last posted to `path`, parsed as JSON. */
+function readLastPostedBody(path: string): unknown {
+  const call = vi.mocked(fetch).mock.calls.findLast(([input]) => input === path);
+  return typeof call?.[1]?.body === 'string' ? JSON.parse(call[1].body) : undefined;
+}
+
 /** Returns the body that the page posted to `path`, parsed as JSON. */
 function readPostedBody(path: string): unknown {
   const call = vi.mocked(fetch).mock.calls.find(([input]) => input === path);
@@ -271,5 +355,16 @@ function streamEvents(events: readonly AgentEvent[], held?: Promise<readonly Age
     }),
     { headers: { 'content-type': 'application/x-ndjson' } },
   );
+}
+/** Stubs a host of two repositories that runs the agent with `run` and calls `onCancel` on a cancellation. */
+function stubTwoRepos(run: () => Response, onCancel?: () => void): void {
+  stubFetch((path) => {
+    if (path === '/api/agent/run') return Promise.resolve(run());
+    if (path === '/api/agent/cancel') {
+      onCancel?.();
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    return Promise.resolve(Response.json(WITH_TWO_REPOS));
+  });
 }
 // endregion | Helpers

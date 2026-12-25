@@ -3,6 +3,7 @@ import { type ReactElement, type RefObject, useEffect, useRef, useState } from '
 import { Elapsed, formatChange, WarningIcon } from './agent-panel-parts.tsx';
 import { AGENT_STARTERS } from './agent-starters.ts';
 import { BatchEntry } from './BatchEntry.tsx';
+import { FilterEntry } from './FilterEntry.tsx';
 import type { AgentConversation, AgentRun, SuggestedChange } from './useAgentRun.ts';
 
 /** The id of the panel, which the header's toggle controls. */
@@ -18,6 +19,8 @@ export interface AgentPanelProps {
   conversation: AgentConversation;
   /** Returns how the panel names an item, or undefined for an item that the page has not loaded. */
   describeItem: (itemKey: string) => ItemDescription | undefined;
+  /** Returns how the panel names a repository, as the Repos filter does. */
+  nameRepo: (repo: string) => string;
   onClose: () => void;
   /** Selects an item on the chart, as a history entry. */
   onSelectItem: (itemKey: string) => void;
@@ -32,6 +35,7 @@ export interface AgentPanelProps {
 export function AgentPanel({
   conversation,
   describeItem,
+  nameRepo,
   onClose,
   onSelectItem,
   toggleRef,
@@ -103,6 +107,7 @@ export function AgentPanel({
               conversation={conversation}
               describeItem={describeItem}
               key={run.id}
+              nameRepo={nameRepo}
               onSelectItem={onSelectItem}
               run={run}
             />
@@ -142,11 +147,13 @@ export function AgentPanel({
 function RunEntry({
   conversation,
   describeItem,
+  nameRepo,
   onSelectItem,
   run,
 }: {
   conversation: AgentConversation;
   describeItem: AgentPanelProps['describeItem'];
+  nameRepo: AgentPanelProps['nameRepo'];
   onSelectItem: AgentPanelProps['onSelectItem'];
   run: AgentRun;
 }): ReactElement {
@@ -186,6 +193,14 @@ function RunEntry({
           {run.isDiscarded ? <p className="host-agent-note">Discarded</p> : null}
         </div>
       ) : null}
+      {run.filter === undefined ? null : (
+        <FilterEntry
+          filter={run.filter}
+          isCurrent={conversation.isFilterCurrent(run)}
+          nameRepo={nameRepo}
+          onUndo={() => conversation.undoFilter(run.id)}
+        />
+      )}
       {run.batches.map((entry) => (
         <BatchEntry
           canApply={run.outcome !== undefined && run.outcome !== 'cancelled' && run.outcome !== 'failed'}

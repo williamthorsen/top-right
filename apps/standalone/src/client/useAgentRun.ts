@@ -1,4 +1,4 @@
-import type { ItemScores } from '@top-right/model';
+import { type Collection, type ItemScores, type RepoScope, resolveShownRepos } from '@top-right/model';
 import { useCallback, useRef, useState } from 'react';
 
 import {
@@ -10,6 +10,8 @@ import {
 import { type BatchScoresResponse, batchScoresResponseSchema } from '#src/shared/write-requests.ts';
 
 import { describeRequestError, HostResponseError, postJson, postStream } from './host-requests.ts';
+
+const EMPTY_SCOPE: RepoScope = { collectionIds: new Set(), repos: new Set() };
 
 /** A change that the agent suggested, as the stream reports it. */
 export type SuggestedChange = Extract<AgentEvent, { type: 'suggested' }>['changes'][number];
@@ -39,6 +41,32 @@ export interface ItemWritten {
   labels?: string[] | undefined;
 }
 
+/** The page's Repos filter, which a run can set, with what resolves it to repositories. */
+export interface RepoFilterBinding {
+  scope: RepoScope | undefined;
+  setScope: (scope: RepoScope) => void;
+  collections: readonly Collection[];
+  /** The configured repositories, as `owner/name`. */
+  repos: readonly string[];
+}
+
+/** The repositories that a run asked the chart to show, and the selection that it replaced. */
+export interface AgentFilter {
+  /** The repositories that the agent asked for, every configured one when `isAll`. */
+  shown: string[];
+  isAll: boolean;
+  /** Why the agent chose them. */
+  reason: string;
+  /** The repositories shown before the run that the agent's selection leaves out. */
+  hidden: string[];
+  /** The selection from before the run's first change. */
+  before: RepoScope;
+  /** The selection that the run set; undefined when the chart already showed what the agent asked for. */
+  applied: RepoScope | undefined;
+  /** Whether Undo, or the run's cancellation or failure, restored `before`. */
+  isUndone: boolean;
+}
+
 /** One prompt in the conversation and what its run has reported so far. */
 export interface AgentRun {
   id: number;
@@ -53,6 +81,7 @@ export interface AgentRun {
   message: string;
   suggestions: SuggestedChange[];
   batches: AgentBatch[];
+  filter: AgentFilter | undefined;
   outcome: AgentOutcome | undefined;
   /** Why the run failed, or why its suggestions were not discarded. */
   failure: string | undefined;
@@ -70,15 +99,26 @@ export interface AgentConversation {
   cancel: () => void;
   discard: (runId: number) => void;
   apply: (runId: number, batchId: number) => void;
+  /** Restores the selection from before the run, while the run's selection is still the chart's. */
+  undoFilter: (runId: number) => void;
+  /** Returns whether the run's selection is still the chart's, which Undo requires. */
+  isFilterCurrent: (run: AgentRun) => boolean;
 }
 
 /**
  * Holds the page's conversation with the agent: Each prompt is a run whose events the host streams; `onItemWritten`
- * receives what the host wrote for each item that a suggestion, a discard, or an applied batch changed.
+ * receives what the host wrote for each item that a suggestion, a discard, or an applied batch changed, and
+ * `filterBinding`, undefined until the issues load, is the Repos filter that a run sets.
  */
-export function useAgentRun(onItemWritten: (itemKey: string, written: ItemWritten) => void): AgentConversation {
+export function useAgentRun(
+  onItemWritten: (itemKey: string, written: ItemWritten) => void,
+  filterBinding?: RepoFilterBinding,
+): AgentConversation {
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const nextId = useRef(1);
+  // The latest binding, which a run's events read when they arrive.
+  const binding = useRef(filterBinding);
+  binding.current = filterBinding;
   const isRunning = runs.some((run) => run.outcome === undefined);
 
   const updateRun = useCallback((id: number, update: (run: AgentRun) => AgentRun) => {
@@ -107,10 +147,22 @@ export function useAgentRun(onItemWritten: (itemKey: string, written: ItemWritte
       const id = nextId.current;
       nextId.current += 1;
       setRuns((current) => [...current, createRun(id, prompt)]);
+      const shownRepos = listShownRepos(binding.current);
+      // The run's selection, which its later events and its outcome read.
+      let filter: AgentFilter | undefined;
       void (async () => {
         try {
-          await postStream('/api/agent/run', { prompt }, agentEventSchema, (event) => {
+          await postStream('/api/agent/run', { prompt, shownRepos }, agentEventSchema, (event) => {
             if (event.type === 'suggested' || event.type === 'discarded') onScores(event.scores);
+            if (event.type === 'filtered' && binding.current) {
+              filter = applyFilter(binding.current, event, filter);
+              const shown = filter;
+              updateRun(id, (run) => ({ ...run, filter: shown }));
+            }
+            if (event.type === 'ended' && (event.outcome === 'cancelled' || event.outcome === 'failed') && filter) {
+              const restored = restoreFilter(binding.current, filter);
+              updateRun(id, (run) => ({ ...run, filter: restored }));
+            }
             updateRun(id, (run) => applyEvent(run, event));
           });
         } catch (error) {
@@ -182,7 +234,22 @@ export function useAgentRun(onItemWritten: (itemKey: string, written: ItemWritte
     [onItemWritten, runs, updateBatch],
   );
 
-  return { runs, isRunning, start, cancel, discard, apply };
+  const undoFilter = useCallback(
+    (runId: number) => {
+      const filter = runs.find((run) => run.id === runId)?.filter;
+      if (filter === undefined) return;
+      const restored = restoreFilter(binding.current, filter);
+      updateRun(runId, (run) => ({ ...run, filter: restored }));
+    },
+    [runs, updateRun],
+  );
+
+  const isFilterCurrent = useCallback(
+    (run: AgentRun) => run.filter?.applied !== undefined && run.filter.applied === filterBinding?.scope,
+    [filterBinding?.scope],
+  );
+
+  return { runs, isRunning, start, cancel, discard, apply, undoFilter, isFilterCurrent };
 }
 
 // region | Helpers
@@ -221,6 +288,43 @@ function applyEvent(run: AgentRun, event: AgentEvent): AgentRun {
   }
 }
 
+/**
+ * Sets the chart to `repos`, which a run's earlier selection `previous` may already have changed, and returns the run's
+ * selection; the hidden repositories are measured against the selection from before the run.
+ */
+function applyFilter(
+  binding: RepoFilterBinding,
+  { repos, reason }: { repos: readonly string[]; reason: string },
+  previous: AgentFilter | undefined,
+): AgentFilter {
+  const current = binding.scope ?? EMPTY_SCOPE;
+  const before = previous?.before ?? current;
+  const shown = new Set(repos);
+  const isAll = binding.repos.every((repo) => shown.has(repo));
+  const shownBefore = resolveShownRepos(before, binding.collections) ?? new Set(binding.repos);
+  const hidden = [...shownBefore.difference(shown)];
+  const shownNow = resolveShownRepos(current, binding.collections) ?? new Set(binding.repos);
+  const isUnchanged = shownNow.size === shown.size && shown.isSubsetOf(shownNow);
+  if (isUnchanged) return { shown: [...repos], isAll, reason, hidden, before, applied: undefined, isUndone: false };
+  const applied: RepoScope = { collectionIds: new Set(), repos: isAll ? new Set() : shown };
+  binding.setScope(applied);
+  return { shown: [...repos], isAll, reason, hidden, before, applied, isUndone: false };
+}
+
+/** Returns the repositories that the chart shows, or undefined for every configured one or before the issues load. */
+function listShownRepos(binding: RepoFilterBinding | undefined): string[] | undefined {
+  if (binding?.scope === undefined) return undefined;
+  const shown = resolveShownRepos(binding.scope, binding.collections);
+  return shown && [...shown];
+}
+
+/** Restores the selection from before the run while the run's selection is still the chart's, and returns the filter. */
+function restoreFilter(binding: RepoFilterBinding | undefined, filter: AgentFilter): AgentFilter {
+  if (binding === undefined || filter.applied === undefined || binding.scope !== filter.applied) return filter;
+  binding.setScope(filter.before);
+  return { ...filter, isUndone: true };
+}
+
 /** Returns a run of `prompt` that the host has not yet started. */
 function createRun(id: number, prompt: string): AgentRun {
   return {
@@ -232,6 +336,7 @@ function createRun(id: number, prompt: string): AgentRun {
     message: '',
     suggestions: [],
     batches: [],
+    filter: undefined,
     outcome: undefined,
     failure: undefined,
     isDiscarded: false,
