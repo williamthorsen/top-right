@@ -36,6 +36,14 @@ describe(updateIssueLabels, () => {
     expect(labels).toEqual(['bug', 'URGENCY:HIGH']);
   });
 
+  it("adds the repository's label whose name differs from the requested one only in case", async () => {
+    const github = createFakeGithub({ ...REPO_LABELS, 'effort:13': 'L_13', 'effort:1': 'L_1' }, []);
+
+    await updateIssueLabels(github.request, 'owner/repo', 7, { add: ['URGENCY:HIGH', 'effort:1'], remove: [] });
+
+    expect(github.mutations).toEqual([{ id: 'I_7', add: ['L_high', 'L_1'] }]);
+  });
+
   it('if the repository lacks labels to add, rejects naming every one and writes nothing', async () => {
     const github = createFakeGithub(REPO_LABELS, []);
 

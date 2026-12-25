@@ -2,17 +2,24 @@ import { z } from 'zod';
 
 import { GitHubAdapterError, GitHubScopeError, type GraphqlRequest } from './fetch-issues.ts';
 
+/** The most labels that one label search reads; a search matches names that contain its text, as `effort:13` does for `effort:1`. */
+const LABEL_SEARCH_LIMIT = 100;
+
 /** A repository's label, as a label lookup returns it. */
 export interface LabelNode {
   id: string;
   name: string;
 }
 
-/** The GraphQL parts that look up a repository's label for each of a list of names, one aliased field per name. */
+/**
+ * The GraphQL parts that look up a repository's label for each of a list of names, one aliased field per name. Each
+ * field searches the repository's labels, because `label(name:)` matches case-sensitively and GitHub's label names are
+ * unique case-insensitively.
+ */
 export interface LabelLookups {
   /** The variable declarations, each led by a comma, for the operation's signature. */
   declarations: string;
-  /** The aliased `label(name:)` fields, for the repository's selection. */
+  /** The aliased `labels(query:)` fields, for the repository's selection. */
   fields: string;
   variables: Record<string, string>;
 }
@@ -30,7 +37,9 @@ export function buildLabelLookups(names: readonly string[]): LabelLookups {
   const aliases = names.map((_, index) => `label${index}`);
   return {
     declarations: aliases.map((alias) => `, $${alias}: String!`).join(''),
-    fields: aliases.map((alias) => `${alias}: label(name: $${alias}) { id name }`).join('\n    '),
+    fields: aliases
+      .map((alias) => `${alias}: labels(first: ${LABEL_SEARCH_LIMIT}, query: $${alias}) { nodes { id name } }`)
+      .join('\n    '),
     variables: Object.fromEntries(names.map((name, index) => [`label${index}`, name])),
   };
 }
@@ -41,15 +50,18 @@ export function describeErrors(errors: ReadonlyArray<{ message: string }>): stri
 }
 
 /**
- * Returns the repository's label for each of `names`, in order, or `null` for one that the repository lacks, reading the
- * fields that `buildLabelLookups` named; rejects, naming `key`, when they are malformed.
+ * Returns the repository's label for each of `names`, in order, compared case-insensitively, or `null` for one that the
+ * repository lacks, reading the fields that `buildLabelLookups` named; rejects, naming `key`, when they are malformed.
  */
 export function readLabelLookups(repository: unknown, names: readonly string[], key: string): Array<LabelNode | null> {
-  const labelSchema = z.object({ id: z.string(), name: z.string() }).nullable();
-  const schema = z.object(Object.fromEntries(names.map((_, index) => [`label${index}`, labelSchema])));
+  const searchSchema = z.object({ nodes: z.array(z.object({ id: z.string(), name: z.string() })) });
+  const schema = z.object(Object.fromEntries(names.map((_, index) => [`label${index}`, searchSchema])));
   const parsed = schema.safeParse(repository);
   if (!parsed.success) throw new GitHubAdapterError(`${key}: unexpected response from GitHub`, { cause: parsed.error });
-  return names.map((_, index) => parsed.data[`label${index}`] ?? null);
+  return names.map((name, index) => {
+    const matches = parsed.data[`label${index}`]?.nodes ?? [];
+    return matches.find((label) => label.name.toLowerCase() === name.toLowerCase()) ?? null;
+  });
 }
 
 /**

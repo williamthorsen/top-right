@@ -28,9 +28,12 @@ export function createFakeGithub(
       const lookups = Object.fromEntries(
         Object.entries(variables)
           .filter(([key]) => key.startsWith('label'))
-          .map(([key, name]) => {
-            const id = typeof name === 'string' ? repoLabels[name] : undefined;
-            return [key, id === undefined ? null : { id, name }];
+          .map(([key, text]) => {
+            const query = typeof text === 'string' ? text.toLowerCase() : '';
+            const nodes = Object.entries(repoLabels)
+              .filter(([name]) => name.toLowerCase().includes(query))
+              .map(([name, id]) => ({ id, name }));
+            return [key, { nodes }];
           }),
       );
       const labels = issueLabels.map((name) => ({ id: idOf(name), name }));
