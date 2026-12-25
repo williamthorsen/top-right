@@ -27,7 +27,7 @@ export function createFakeGithub(
     if (query.startsWith('query')) {
       const lookups = Object.fromEntries(
         Object.entries(variables)
-          .filter(([key]) => key.startsWith('add'))
+          .filter(([key]) => key.startsWith('label'))
           .map(([key, name]) => {
             const id = typeof name === 'string' ? repoLabels[name] : undefined;
             return [key, id === undefined ? null : { id, name }];

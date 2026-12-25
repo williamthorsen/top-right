@@ -2,6 +2,21 @@ import { z } from 'zod';
 
 import { GitHubAdapterError, GitHubScopeError, type GraphqlRequest } from './fetch-issues.ts';
 
+/** A repository's label, as a label lookup returns it. */
+export interface LabelNode {
+  id: string;
+  name: string;
+}
+
+/** The GraphQL parts that look up a repository's label for each of a list of names, one aliased field per name. */
+export interface LabelLookups {
+  /** The variable declarations, each led by a comma, for the operation's signature. */
+  declarations: string;
+  /** The aliased `label(name:)` fields, for the repository's selection. */
+  fields: string;
+  variables: Record<string, string>;
+}
+
 /** Names the item that a request concerns, and what the token's scope must cover for it, for error messages. */
 export interface RequestSubject {
   /** The item that the request concerns, such as `owner/repo#7` or a project URL. */
@@ -10,9 +25,31 @@ export interface RequestSubject {
   need: string;
 }
 
+/** Returns the GraphQL parts that look up a repository's label for each of `names`. */
+export function buildLabelLookups(names: readonly string[]): LabelLookups {
+  const aliases = names.map((_, index) => `label${index}`);
+  return {
+    declarations: aliases.map((alias) => `, $${alias}: String!`).join(''),
+    fields: aliases.map((alias) => `${alias}: label(name: $${alias}) { id name }`).join('\n    '),
+    variables: Object.fromEntries(names.map((name, index) => [`label${index}`, name])),
+  };
+}
+
 /** Joins the messages of GraphQL errors into one line. */
 export function describeErrors(errors: ReadonlyArray<{ message: string }>): string {
   return errors.map((error) => error.message).join('; ');
+}
+
+/**
+ * Returns the repository's label for each of `names`, in order, or `null` for one that the repository lacks, reading the
+ * fields that `buildLabelLookups` named; rejects, naming `key`, when they are malformed.
+ */
+export function readLabelLookups(repository: unknown, names: readonly string[], key: string): Array<LabelNode | null> {
+  const labelSchema = z.object({ id: z.string(), name: z.string() }).nullable();
+  const schema = z.object(Object.fromEntries(names.map((_, index) => [`label${index}`, labelSchema])));
+  const parsed = schema.safeParse(repository);
+  if (!parsed.success) throw new GitHubAdapterError(`${key}: unexpected response from GitHub`, { cause: parsed.error });
+  return names.map((_, index) => parsed.data[`label${index}`] ?? null);
 }
 
 /**

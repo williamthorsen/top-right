@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { GitHubAdapterError, type GraphqlRequest } from './fetch-issues.ts';
+import { buildLabelLookups, describeErrors, type LabelNode, readLabelLookups } from './graphql-helpers.ts';
 
 /** The labels to add to an issue and the labels to remove from it, by name. */
 export interface LabelChange {
@@ -8,10 +9,22 @@ export interface LabelChange {
   remove: readonly string[];
 }
 
+/** A label write that a repository refuses because it lacks labels to add; names the repository and every such label. */
+export class MissingLabelsError extends GitHubAdapterError {
+  override name = 'MissingLabelsError';
+  readonly repo: string;
+  /** The labels to add that the repository lacks, as the write spelled them and in its order. */
+  readonly labels: readonly string[];
+
+  constructor(repo: string, labels: readonly string[]) {
+    super(`${repo} has no label ${labels.map((label) => `"${label}"`).join(', ')}`);
+    this.repo = repo;
+    this.labels = labels;
+  }
+}
+
 /** The most labels that a label write reads per issue. */
 const ISSUE_LABEL_LIMIT = 100;
-
-const labelSchema = z.object({ id: z.string(), name: z.string() });
 
 const labelsSchema = z.object({ nodes: z.array(z.object({ name: z.string() })) });
 
@@ -23,7 +36,12 @@ const readResponseSchema = z.object({
     .object({
       repository: z
         .looseObject({
-          issue: z.object({ id: z.string(), labels: z.object({ nodes: z.array(labelSchema) }) }).nullable(),
+          issue: z
+            .object({
+              id: z.string(),
+              labels: z.object({ nodes: z.array(z.object({ id: z.string(), name: z.string() })) }),
+            })
+            .nullable(),
         })
         .nullable(),
     })
@@ -34,7 +52,8 @@ const readResponseSchema = z.object({
 /**
  * Adds and removes labels on issue `number` of `repo` (`owner/name`), and resolves to the issue's resulting labels.
  * Names compare case-insensitively: A label that the issue already has is not added, and one that it lacks is not
- * removed. A label to add that the repository lacks rejects the whole write, because the adapter never creates one.
+ * removed. Labels to add that the repository lacks reject the whole write with a `MissingLabelsError`; a label write
+ * never creates a label.
  */
 export async function updateIssueLabels(
   request: GraphqlRequest,
@@ -58,22 +77,21 @@ export async function updateIssueLabels(
 // region | Helpers
 interface IssueLabels {
   id: string;
-  labels: Array<z.infer<typeof labelSchema>>;
+  labels: LabelNode[];
   /** The repository's labels for each name to add, in the order given. */
-  labelsToAdd: Array<z.infer<typeof labelSchema>>;
+  labelsToAdd: LabelNode[];
 }
 
-/** Returns the GraphQL query that reads an issue's labels and the repository's label for each of `addCount` names. */
-function buildReadQuery(addCount: number): string {
-  const indexes = Array.from({ length: addCount }, (_, index) => index);
-  const variables = indexes.map((index) => `, $add${index}: String!`).join('');
-  const lookups = indexes.map((index) => `add${index}: label(name: $add${index}) { id name }`).join('\n    ');
-  return `query IssueLabels($owner: String!, $name: String!, $number: Int!${variables}) {
+/** Returns the GraphQL query that reads an issue's labels and the repository's label for each of `add`. */
+function buildReadQuery(add: readonly string[]): { query: string; variables: Record<string, string> } {
+  const { declarations, fields, variables } = buildLabelLookups(add);
+  const query = `query IssueLabels($owner: String!, $name: String!, $number: Int!${declarations}) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) { id labels(first: ${ISSUE_LABEL_LIMIT}) { nodes { id name } } }
-    ${lookups}
+    ${fields}
   }
 }`;
+  return { query, variables };
 }
 
 /** Returns the GraphQL mutation that adds and removes labels, each field only when it has labels to change. */
@@ -87,11 +105,7 @@ function buildWriteMutation(isAdding: boolean, isRemoving: boolean): string {
   return `mutation UpdateLabels($id: ID!, ${variables.join(', ')}) {\n  ${fields.join('\n  ')}\n}`;
 }
 
-function describeErrors(errors: ReadonlyArray<{ message: string }>): string {
-  return errors.map((error) => error.message).join('; ');
-}
-
-/** Reads the issue's id and labels, and the id of each label to add, throwing when the repository lacks one. */
+/** Reads the issue's id and labels, and the id of each label to add, throwing when the repository lacks any. */
 async function readIssueLabels(
   request: GraphqlRequest,
   repo: string,
@@ -99,28 +113,18 @@ async function readIssueLabels(
 ): Promise<IssueLabels> {
   const { add, ...rest } = variables;
   const key = `${repo}#${variables.number}`;
-  const lookupVariables: Record<string, string> = {};
-  for (const [index, label] of add.entries()) lookupVariables[`add${index}`] = label;
-  const aliases = Object.keys(lookupVariables);
-  const parsed = readResponseSchema.safeParse(
-    await request(buildReadQuery(add.length), { ...rest, ...lookupVariables }),
-  );
+  const read = buildReadQuery(add);
+  const parsed = readResponseSchema.safeParse(await request(read.query, { ...rest, ...read.variables }));
   if (!parsed.success) throw new GitHubAdapterError(`${key}: unexpected response from GitHub`, { cause: parsed.error });
   const { data, errors } = parsed.data;
   if (errors?.length) throw new GitHubAdapterError(`${key}: ${describeErrors(errors)}`);
   const repository = data?.repository;
   if (!repository) throw new GitHubAdapterError(`${repo}: repository not found, or the token cannot read it`);
   if (!repository.issue) throw new GitHubAdapterError(`${key}: issue not found`);
-  const lookups = z
-    .object(Object.fromEntries(aliases.map((alias) => [alias, labelSchema.nullable()])))
-    .safeParse(repository);
-  if (!lookups.success)
-    throw new GitHubAdapterError(`${key}: unexpected response from GitHub`, { cause: lookups.error });
-  const labelsToAdd = add.map((label, index) => {
-    const found = lookups.data[`add${index}`];
-    if (!found) throw new GitHubAdapterError(`${repo} has no label "${label}"; create it at GitHub`);
-    return found;
-  });
+  const found = readLabelLookups(repository, add, key);
+  const missing = add.filter((_, index) => found[index] === null);
+  if (missing.length > 0) throw new MissingLabelsError(repo, missing);
+  const labelsToAdd = found.filter((label) => label !== null);
   return { id: repository.issue.id, labels: repository.issue.labels.nodes, labelsToAdd };
 }
 

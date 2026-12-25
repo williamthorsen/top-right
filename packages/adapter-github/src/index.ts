@@ -19,4 +19,4 @@ export {
   resolveProject,
 } from './project-status.ts';
 export type { StatusReading, StatusStrategy } from './status-strategy.ts';
-export { type LabelChange, updateIssueLabels } from './update-issue-labels.ts';
+export { type LabelChange, MissingLabelsError, updateIssueLabels } from './update-issue-labels.ts';
