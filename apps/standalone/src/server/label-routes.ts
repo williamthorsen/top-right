@@ -14,7 +14,7 @@ export type LabelCreator = (repo: string, labels: readonly string[]) => Promise<
 
 export interface LabelRoutesOptions {
   labelCreator: LabelCreator;
-  /** The configured repositories (`owner/name`), the only ones in which the route creates a label. */
+  /** Returns the configured repositories (`owner/name`), the only ones in which the route creates a label. */
   repos: () => readonly string[];
   store: Store;
   /** The user whose score-label mapping decides which labels the route creates. */

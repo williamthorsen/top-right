@@ -30,8 +30,8 @@ export interface ApiOptions {
   /** Writes urgency, value, and effort to an issue's labels; without it, the host keeps every score in the store. */
   labelWriter?: LabelWriter | undefined;
   /**
-   * Returns the configured repositories (`owner/name`), whose open issues `items` reads with their recently closed ones;
-   * an edit of the config file changes them while the host runs.
+   * Returns the configured repositories (`owner/name`), whose open issues `items` reads with their recently closed
+   * ones; an edit of the config file changes them while the host runs.
    */
   repos: () => readonly string[];
   /** Edits the config file's repository list; without it, the host has no route that edits the list. */

@@ -52,7 +52,10 @@ export interface ItemRoutesOptions {
   items: ItemsCache;
   /** Writes urgency, value, and effort to an issue's labels; without it, the host keeps every score in the store. */
   labelWriter?: LabelWriter | undefined;
-  /** Returns the configured repositories (`owner/name`), whose open issues `items` reads with their recently closed ones. */
+  /**
+   * Returns the configured repositories (`owner/name`), whose open issues `items` reads with their recently closed
+   * ones.
+   */
   repos: () => readonly string[];
   /** Returns how a repository tracks In progress; without one, the host keeps an item's status as an override. */
   statusStrategyFor?: ((repo: string) => StatusStrategy | undefined) | undefined;
