@@ -212,6 +212,8 @@ function applyEvent(run: AgentRun, event: AgentEvent): AgentRun {
           },
         ],
       };
+    case 'filtered':
+      return run;
     case 'discarded':
       return { ...run, isDiscarded: run.suggestions.length > 0 };
     case 'ended':

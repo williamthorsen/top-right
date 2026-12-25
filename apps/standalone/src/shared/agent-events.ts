@@ -4,7 +4,11 @@ import { itemScoresSchema } from './items-response.ts';
 import { scoresRequestSchema } from './write-requests.ts';
 
 /** The body of `POST /api/agent/run`: the author's instruction. */
-export const agentRunRequestSchema = z.object({ prompt: z.string().trim().min(1).max(4000) });
+export const agentRunRequestSchema = z.object({
+  prompt: z.string().trim().min(1).max(4000),
+  /** The repositories that the chart shows; every configured one when absent. */
+  shownRepos: z.array(z.string().min(1)).max(500).optional(),
+});
 
 /** The body of `POST /api/agent/discard`: the stamp of the run whose suggestions to discard. */
 export const agentDiscardRequestSchema = z.object({ at: z.string().min(1) });
@@ -23,7 +27,15 @@ const scoreChangeSchema = z.object({
 });
 
 /** How a run ended, as the page reports it. */
-export const agentOutcomeSchema = z.enum(['answered', 'cancelled', 'empty', 'failed', 'proposed', 'suggested']);
+export const agentOutcomeSchema = z.enum([
+  'answered',
+  'cancelled',
+  'empty',
+  'failed',
+  'filtered',
+  'proposed',
+  'suggested',
+]);
 
 /** One line of the run's stream, which `POST /api/agent/run` answers as NDJSON. */
 export const agentEventSchema = z.discriminatedUnion('type', [
@@ -47,6 +59,12 @@ export const agentEventSchema = z.discriminatedUnion('type', [
     labels: z.record(z.string(), z.object({ add: z.array(z.string()), remove: z.array(z.string()) })).optional(),
   }),
   z.object({ type: z.literal('discarded'), scores: z.record(z.string(), itemScoresSchema) }),
+  z.object({
+    type: z.literal('filtered'),
+    /** The repositories that the chart is to show, each a configured one. */
+    repos: z.array(z.string()),
+    reason: z.string(),
+  }),
   z.object({
     type: z.literal('ended'),
     outcome: agentOutcomeSchema,

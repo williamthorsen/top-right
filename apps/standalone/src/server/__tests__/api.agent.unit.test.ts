@@ -8,7 +8,7 @@ import { type AgentEvent, agentEventSchema } from '#src/shared/agent-events.ts';
 import { createMemoryStore } from '#src/test-utils/memory-store.ts';
 
 import { AGENT_INSTRUCTIONS } from '../agent-routes.ts';
-import { closeServers, ITEM_KEY, NOW, post, startServer } from '../test-utils/api-server.ts';
+import { closeServers, ITEM, ITEM_KEY, NOW, post, startServer } from '../test-utils/api-server.ts';
 import { connectToolClient, type ToolAnswer } from '../test-utils/tool-client.ts';
 
 const AGENT = { harness: 'claude-code' as const };
@@ -91,6 +91,27 @@ describe('POST /api/agent/run', () => {
       { type: 'ended', outcome: 'proposed' },
     ]);
     expect(store.state.scores).toStrictEqual({});
+  });
+
+  it('streams the repositories that the agent asks the chart to show, given those that it shows', async () => {
+    let listed: unknown;
+    const url = await startAgentServer(async function* ({ callTool }) {
+      yield {
+        type: 'update',
+        update: { sessionUpdate: 'tool_call', toolCallId: '1', title: 'mcp__topright__show_repos' },
+      };
+      listed = (await callTool('list_repos')).json;
+      await callTool('show_repos', { repos: [ITEM.repo], reason: 'Only top-right' });
+      yield stopped('end_turn');
+    });
+
+    await expect(runPrompt(url, { shownRepos: [] })).resolves.toStrictEqual([
+      { type: 'started', at: AT },
+      { type: 'activity', text: 'Changing the shown repositories' },
+      { type: 'filtered', repos: [ITEM.repo], reason: 'Only top-right' },
+      { type: 'ended', outcome: 'filtered' },
+    ]);
+    expect(listed).toMatchObject([{ repo: ITEM.repo, shown: false }]);
   });
 
   it('reports a run that ends without an answer or a suggestion as empty', async () => {
@@ -284,8 +305,8 @@ function message(text: string): RunEvent {
 }
 
 /** Posts a prompt and returns the events of the run's stream once it ends. */
-async function runPrompt(url: string): Promise<AgentEvent[]> {
-  const response = await post(`${url}/api/agent/run`, { prompt: 'Score the backlog' });
+async function runPrompt(url: string, request: { shownRepos?: string[] } = {}): Promise<AgentEvent[]> {
+  const response = await post(`${url}/api/agent/run`, { prompt: 'Score the backlog', ...request });
   const text = await response.text();
   return text
     .split('\n')

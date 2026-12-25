@@ -23,6 +23,12 @@ export interface CommandedBatch {
   changes: ScoreChange[];
 }
 
+/** The repositories that the agent asked the chart to show, with its reason. */
+export interface RepoFilter {
+  repos: string[];
+  reason: string;
+}
+
 /** What the tools of one run read, where they write, and whom they tell about a suggestion. */
 export interface AgentToolsOptions {
   /** Whether the host writes the author's urgency, value, and effort to labels. */
@@ -30,8 +36,12 @@ export interface AgentToolsOptions {
   items: ItemsCache;
   /** Receives each batch that the author commanded, which nothing has written yet. */
   onCommanded: (batch: CommandedBatch) => void;
+  /** Receives each set of repositories that the agent asked the chart to show. */
+  onFiltered: (filter: RepoFilter) => void;
   /** The configured repositories, as `owner/name`. */
   repos: readonly string[];
+  /** The repositories that the chart shows; every configured one when undefined. */
+  shownRepos?: readonly string[] | undefined;
   store: Store;
   userId: string;
   /** The run's stamp, which every suggestion of the run carries. */
@@ -50,6 +60,15 @@ const listItemsInputSchema = z.object({
   parent: z.string().optional().describe('An item key, owner/name#number, whose sub-issues to read instead.'),
 });
 
+const showReposInputSchema = z.object({
+  repos: z.array(z.string()).min(1).describe('Every repository to show, as owner/name.'),
+  reason: z
+    .string()
+    .trim()
+    .min(1)
+    .describe('The author’s instruction that the selection carries out, in one sentence.'),
+});
+
 const suggestScoresInputSchema = z.object({
   changes: z
     .array(
@@ -62,14 +81,15 @@ const suggestScoresInputSchema = z.object({
 
 /**
  * Returns the host's MCP server for one run: two tools that read the items that the host has read, `suggest_scores`,
- * which records the agent's scores for the author's review, and `apply_scores`, which proposes scores that the author
- * stated for the author to confirm. No tool writes to the source.
+ * which records the agent's scores for the author's review, `apply_scores`, which proposes scores that the author
+ * stated for the author to confirm, and `show_repos`, which sets the repositories that the chart shows. No tool writes
+ * to the source.
  */
 export function createAgentTools(options: AgentToolsOptions): ToolServer {
   return { name: TOOL_SERVER_NAME, createServer: () => buildAgentToolServer(options) };
 }
 
-/** Returns a fresh MCP server with the run's four tools registered. */
+/** Returns a fresh MCP server with the run's five tools registered. */
 export function buildAgentToolServer(options: AgentToolsOptions): McpServer {
   const server = new McpServer({ name: TOOL_SERVER_NAME, version: '1.0.0' });
   server.registerTool(
@@ -98,7 +118,10 @@ export function buildAgentToolServer(options: AgentToolsOptions): McpServer {
   );
   server.registerTool(
     'list_repos',
-    { description: 'Lists the configured repositories with their count of open items and newest item’s date.' },
+    {
+      description:
+        'Lists the configured repositories with their count of open items, their newest item’s date, and whether the chart shows them.',
+    },
     async () => toText(await listRepos(options)),
   );
   server.registerTool(
@@ -111,6 +134,23 @@ export function buildAgentToolServer(options: AgentToolsOptions): McpServer {
     async (input) => {
       const listed = await listAgentItems(options, input);
       return listed.kind === 'refused' ? toError(listed.message) : toText(listed.items);
+    },
+  );
+  server.registerTool(
+    'show_repos',
+    {
+      description:
+        'Sets the repositories that the chart shows to exactly these. The page applies the change at once, and the author can undo it. Refuses a repository that the config does not list.',
+      inputSchema: showReposInputSchema,
+    },
+    ({ repos, reason }) => {
+      const shown = [...new Set(repos)];
+      const unknownRepos = shown.filter((repo) => !options.repos.includes(repo));
+      if (unknownRepos.length > 0) {
+        return Promise.resolve(toError(`Not a configured repository, so nothing changed: ${unknownRepos.join(', ')}`));
+      }
+      options.onFiltered({ repos: shown, reason });
+      return Promise.resolve(toText({ shown, note: 'The page shows these repositories now; the author can undo.' }));
     },
   );
   server.registerTool(
@@ -181,8 +221,11 @@ async function listAgentItems(
   };
 }
 
-/** Returns each configured repository with its count of open items and its newest item's creation time. */
-async function listRepos({ items, repos }: AgentToolsOptions): Promise<unknown[]> {
+/**
+ * Returns each configured repository with its count of open items, its newest item's creation time, and whether the
+ * chart shows it.
+ */
+async function listRepos({ items, repos, shownRepos }: AgentToolsOptions): Promise<unknown[]> {
   const read = await items.get(repos);
   return repos.map((repo) => {
     const open = read.items.filter((item) => item.repo === repo && item.state === 'open');
@@ -190,7 +233,7 @@ async function listRepos({ items, repos }: AgentToolsOptions): Promise<unknown[]
       .map((item) => item.createdAt)
       .toSorted()
       .at(-1);
-    return { repo, openCount: open.length, newestCreatedAt };
+    return { repo, openCount: open.length, newestCreatedAt, shown: shownRepos?.includes(repo) ?? true };
   });
 }
 
