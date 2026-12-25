@@ -273,6 +273,35 @@ describe('the agent in the app', () => {
     expect(screen.getByRole('button', { name: 'Repos: All repos' })).toBeInTheDocument();
   });
 
+  it.each([
+    {
+      name: 'a stream that closes without an outcome',
+      respond: () => streamEvents(FILTERED_RUN.slice(0, -1)),
+      failure: /the host did not respond/,
+    },
+    {
+      name: 'a failure that arrives in the same read as the selection',
+      respond: () =>
+        new Response(
+          [...FILTERED_RUN.slice(0, -1), { type: 'ended', outcome: 'failed' }]
+            .map((event) => `${JSON.stringify(event)}\n`)
+            .join(''),
+        ),
+      failure: /failed/i,
+    },
+  ])('restores the earlier selection after $name', async ({ respond, failure }) => {
+    const user = userEvent.setup();
+    stubTwoRepos(respond);
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+
+    await user.click(screen.getByRole('button', { name: 'Score the unscored items' }));
+
+    expect(await screen.findByText(failure)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Repos: All repos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
   it('reports a run that the host refuses', async () => {
     const user = userEvent.setup();
     stubFetch((path) =>
@@ -356,6 +385,7 @@ function streamEvents(events: readonly AgentEvent[], held?: Promise<readonly Age
     { headers: { 'content-type': 'application/x-ndjson' } },
   );
 }
+
 /** Stubs a host of two repositories that runs the agent with `run` and calls `onCancel` on a cancellation. */
 function stubTwoRepos(run: () => Response, onCancel?: () => void): void {
   stubFetch((path) => {

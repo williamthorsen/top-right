@@ -1,5 +1,5 @@
 import { type Collection, type ItemScores, type RepoScope, resolveShownRepos } from '@top-right/model';
-import { useCallback, useRef, useState } from 'react';
+import { type RefObject, useCallback, useRef, useState } from 'react';
 
 import {
   agentDiscardResponseSchema,
@@ -150,29 +150,43 @@ export function useAgentRun(
       const shownRepos = listShownRepos(binding.current);
       // The run's selection, which its later events and its outcome read.
       let filter: AgentFilter | undefined;
+      const stream = { hasEnded: false };
+      function rollBack(): void {
+        if (filter === undefined) return;
+        const restored = restoreFilter(binding, filter);
+        updateRun(id, (run) => ({ ...run, filter: restored }));
+      }
       void (async () => {
         try {
           await postStream('/api/agent/run', { prompt, shownRepos }, agentEventSchema, (event) => {
-            if (event.type === 'suggested' || event.type === 'discarded') onScores(event.scores);
-            if (event.type === 'filtered' && binding.current) {
-              filter = applyFilter(binding.current, event, filter);
-              const shown = filter;
-              updateRun(id, (run) => ({ ...run, filter: shown }));
-            }
-            if (event.type === 'ended' && (event.outcome === 'cancelled' || event.outcome === 'failed') && filter) {
-              const restored = restoreFilter(binding.current, filter);
-              updateRun(id, (run) => ({ ...run, filter: restored }));
+            switch (event.type) {
+              case 'suggested':
+              case 'discarded':
+                onScores(event.scores);
+                break;
+              case 'filtered': {
+                filter = applyFilter(binding, event, filter);
+                const shown = filter;
+                updateRun(id, (run) => ({ ...run, filter: shown }));
+                break;
+              }
+              case 'ended':
+                stream.hasEnded = true;
+                if (event.outcome === 'cancelled' || event.outcome === 'failed') rollBack();
+                break;
+              default:
             }
             updateRun(id, (run) => applyEvent(run, event));
           });
         } catch (error) {
+          rollBack();
           updateRun(id, (run) => ({ ...run, outcome: 'failed', failure: describeRequestError(error) }));
           return;
         }
         // A stream that ended without its outcome lost its connection to the host.
-        updateRun(id, (run) =>
-          run.outcome === undefined ? { ...run, outcome: 'failed', failure: 'the host did not respond' } : run,
-        );
+        if (stream.hasEnded) return;
+        rollBack();
+        updateRun(id, (run) => ({ ...run, outcome: 'failed', failure: 'the host did not respond' }));
       })();
     },
     [onScores, updateRun],
@@ -238,7 +252,7 @@ export function useAgentRun(
     (runId: number) => {
       const filter = runs.find((run) => run.id === runId)?.filter;
       if (filter === undefined) return;
-      const restored = restoreFilter(binding.current, filter);
+      const restored = restoreFilter(binding, filter);
       updateRun(runId, (run) => ({ ...run, filter: restored }));
     },
     [runs, updateRun],
@@ -290,13 +304,16 @@ function applyEvent(run: AgentRun, event: AgentEvent): AgentRun {
 
 /**
  * Sets the chart to `repos`, which a run's earlier selection `previous` may already have changed, and returns the run's
- * selection; the hidden repositories are measured against the selection from before the run.
+ * selection, or `previous` before the issues load; the hidden repositories are measured against the selection from
+ * before the run.
  */
 function applyFilter(
-  binding: RepoFilterBinding,
+  bindingRef: RefObject<RepoFilterBinding | undefined>,
   { repos, reason }: { repos: readonly string[]; reason: string },
   previous: AgentFilter | undefined,
-): AgentFilter {
+): AgentFilter | undefined {
+  const binding = bindingRef.current;
+  if (binding === undefined) return previous;
   const current = binding.scope ?? EMPTY_SCOPE;
   const before = previous?.before ?? current;
   const shown = new Set(repos);
@@ -307,24 +324,8 @@ function applyFilter(
   const isUnchanged = shownNow.size === shown.size && shown.isSubsetOf(shownNow);
   if (isUnchanged) return { shown: [...repos], isAll, reason, hidden, before, applied: undefined, isUndone: false };
   const applied: RepoScope = { collectionIds: new Set(), repos: isAll ? new Set() : shown };
-  binding.setScope(applied);
+  setBoundScope(bindingRef, applied);
   return { shown: [...repos], isAll, reason, hidden, before, applied, isUndone: false };
-}
-
-/** Returns the repositories that the chart shows, or undefined for every configured one or before the issues load. */
-function listShownRepos(binding: RepoFilterBinding | undefined): string[] | undefined {
-  if (binding?.scope === undefined) return undefined;
-  const shown = resolveShownRepos(binding.scope, binding.collections);
-  return shown && [...shown];
-}
-
-/**
- * Restores the selection from before the run while the run's selection is still the chart's, and returns the filter.
- */
-function restoreFilter(binding: RepoFilterBinding | undefined, filter: AgentFilter): AgentFilter {
-  if (binding === undefined || filter.applied === undefined || binding.scope !== filter.applied) return filter;
-  binding.setScope(filter.before);
-  return { ...filter, isUndone: true };
 }
 
 /** Returns a run of `prompt` that the host has not yet started. */
@@ -344,4 +345,32 @@ function createRun(id: number, prompt: string): AgentRun {
     isDiscarded: false,
   };
 }
+/** Returns the repositories that the chart shows, or undefined for every configured one or before the issues load. */
+function listShownRepos(binding: RepoFilterBinding | undefined): string[] | undefined {
+  if (binding?.scope === undefined) return undefined;
+  const shown = resolveShownRepos(binding.scope, binding.collections);
+  return shown && [...shown];
+}
+
+/**
+ * Restores the selection from before the run while the run's selection is still the chart's, and returns the filter.
+ */
+function restoreFilter(bindingRef: RefObject<RepoFilterBinding | undefined>, filter: AgentFilter): AgentFilter {
+  const scope = bindingRef.current?.scope;
+  if (filter.applied === undefined || scope !== filter.applied) return filter;
+  setBoundScope(bindingRef, filter.before);
+  return { ...filter, isUndone: true };
+}
+
+/**
+ * Sets the chart's scope and records it in the binding at once, so that an event read before the page renders again
+ * sees it.
+ */
+function setBoundScope(bindingRef: RefObject<RepoFilterBinding | undefined>, scope: RepoScope): void {
+  const binding = bindingRef.current;
+  if (binding === undefined) return;
+  binding.setScope(scope);
+  bindingRef.current = { ...binding, scope };
+}
+
 // endregion | Helpers
