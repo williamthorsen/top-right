@@ -1,7 +1,7 @@
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react';
 
-import { AGENT_STARTERS } from './agent-starters.ts';
 import { Elapsed, formatChange, WarningIcon } from './agent-panel-parts.tsx';
+import { AGENT_STARTERS } from './agent-starters.ts';
 import { BatchEntry } from './BatchEntry.tsx';
 import type { AgentConversation, AgentRun, SuggestedChange } from './useAgentRun.ts';
 
