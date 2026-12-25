@@ -46,6 +46,7 @@ describe(buildPermissionPolicy, () => {
   it.each([
     { title: 'Run mcp_topright_suggest_scores', verdict: 'allow' },
     { title: 'Run mcp_topright_apply_scores', verdict: 'allow' },
+    { title: 'Run mcp_topright_show_repos', verdict: 'allow' },
     { title: 'Run mcp_topright_write_labels', verdict: undefined },
     { title: 'Run mcp_other_list_items', verdict: undefined },
     { title: 'Read file', verdict: undefined },

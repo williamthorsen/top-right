@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AGENT_STARTERS } from '../agent-starters.ts';
 import { AgentPanel } from '../AgentPanel.tsx';
 import { setUpAppEnvironment } from '../test-utils/app-environment.ts';
-import type { AgentBatch, AgentConversation, AgentRun } from '../useAgentRun.ts';
+import type { AgentBatch, AgentConversation, AgentFilter, AgentRun } from '../useAgentRun.ts';
 
 setUpAppEnvironment();
 
@@ -149,6 +149,44 @@ describe(AgentPanel, () => {
     expect(screen.getByRole('button', { name: 'Apply changes' })).toBeEnabled();
   });
 
+  it('names the repositories that a run shows and hides, and undoes the selection', async () => {
+    const user = userEvent.setup();
+    const { conversation } = renderPanel([buildRun({ outcome: 'filtered', filter: buildFilter() })]);
+
+    expect(screen.getByText('Showing 1 repository')).toBeInTheDocument();
+    expect(screen.getByText('Only the active repositories')).toBeInTheDocument();
+    expect(screen.getByText('Hidden: other, quiet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(conversation.undoFilter).toHaveBeenCalledWith(1);
+  });
+
+  it.each([
+    { case: 'every repository', filter: { isAll: true }, line: 'Showing all repositories' },
+    {
+      case: 'what the chart already shows',
+      filter: { applied: undefined },
+      line: 'Already showing these repositories',
+    },
+  ])('names a selection of $case', ({ filter, line }: { filter: Partial<AgentFilter>; line: string }) => {
+    renderPanel([buildRun({ outcome: 'filtered', filter: buildFilter(filter) })]);
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('withdraws Undo once the selection is no longer the run’s, and marks an undone selection', () => {
+    renderPanel(
+      [
+        buildRun({ id: 1, outcome: 'filtered', filter: buildFilter() }),
+        buildRun({ id: 2, outcome: 'filtered', filter: buildFilter({ isUndone: true }) }),
+      ],
+      { isFilterCurrent: false },
+    );
+
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Undone');
+  });
+
   it('returns focus to the toggle on Escape', async () => {
     const user = userEvent.setup();
     renderPanel([]);
@@ -192,6 +230,7 @@ function buildRun(overrides: Partial<AgentRun> = {}): AgentRun {
     message: '',
     suggestions: [],
     batches: [],
+    filter: undefined,
     outcome: undefined,
     failure: undefined,
     isDiscarded: false,
@@ -199,8 +238,22 @@ function buildRun(overrides: Partial<AgentRun> = {}): AgentRun {
   };
 }
 
+/** Returns a run's selection of the chart's repositories with `overrides` applied. */
+function buildFilter(overrides: Partial<AgentFilter> = {}): AgentFilter {
+  return {
+    shown: ['w/top-right'],
+    isAll: false,
+    reason: 'Only the active repositories',
+    hidden: ['w/other', 'w/quiet'],
+    before: { collectionIds: new Set(), repos: new Set() },
+    applied: { collectionIds: new Set(), repos: new Set(['w/top-right']) },
+    isUndone: false,
+    ...overrides,
+  };
+}
+
 /** Renders the panel over `runs`, beside a stand-in for the header's toggle. */
-function renderPanel(runs: AgentRun[], { isRunning = false } = {}) {
+function renderPanel(runs: AgentRun[], { isRunning = false, isFilterCurrent = true } = {}) {
   const conversation: AgentConversation = {
     runs,
     isRunning,
@@ -208,6 +261,8 @@ function renderPanel(runs: AgentRun[], { isRunning = false } = {}) {
     cancel: vi.fn<AgentConversation['cancel']>(),
     discard: vi.fn<AgentConversation['discard']>(),
     apply: vi.fn<AgentConversation['apply']>(),
+    undoFilter: vi.fn<AgentConversation['undoFilter']>(),
+    isFilterCurrent: () => isFilterCurrent,
   };
   const onSelectItem = vi.fn<(itemKey: string) => void>();
   const toggleRef = createRef<HTMLButtonElement>();
@@ -219,6 +274,7 @@ function renderPanel(runs: AgentRun[], { isRunning = false } = {}) {
       <AgentPanel
         conversation={conversation}
         describeItem={(itemKey) => (itemKey === ITEM_KEY ? { label: 'T12', title: 'Score items' } : undefined)}
+        nameRepo={(repo) => repo.slice(2)}
         onClose={() => {}}
         onSelectItem={onSelectItem}
         toggleRef={toggleRef}

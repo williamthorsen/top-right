@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 
 import { createMemoryStore } from '#src/test-utils/memory-store.ts';
 
-import { buildAgentToolServer, type CommandedBatch, createAgentTools, type SuggestedChange } from '../agent-tools.ts';
+import {
+  buildAgentToolServer,
+  type CommandedBatch,
+  createAgentTools,
+  type RepoFilter,
+  type SuggestedChange,
+} from '../agent-tools.ts';
 import { createItemsCache } from '../items-cache.ts';
 import { connectToolClient } from '../test-utils/tool-client.ts';
 
@@ -23,17 +29,57 @@ const CLOSED = buildItem(3, { state: 'closed' });
 
 describe(createAgentTools, () => {
   it('names the server as the permission policy expects', () => {
-    expect(createAgentTools(buildOptions(createMemoryStore(), [], [])).name).toBe('topright');
+    expect(createAgentTools(buildOptions(createMemoryStore(), [], [], [])).name).toBe('topright');
   });
 
-  it('lists each configured repository with its open count and newest item', async () => {
+  it('lists each configured repository with its open count and newest item, each shown without a selection', async () => {
     const { callTool } = await setUp();
 
     await expect(callTool('list_repos')).resolves.toMatchObject({
       json: [
-        { repo: REPO, openCount: 2, newestCreatedAt: '2026-11-05T09:00:00Z' },
-        { repo: OTHER_REPO, openCount: 0 },
+        { repo: REPO, openCount: 2, newestCreatedAt: '2026-11-05T09:00:00Z', shown: true },
+        { repo: OTHER_REPO, openCount: 0, shown: true },
       ],
+    });
+  });
+
+  it('lists whether the chart shows each repository, ignoring a shown repository that the config does not list', async () => {
+    const { callTool } = await setUp({}, [OTHER_REPO, 'w/elsewhere']);
+
+    await expect(callTool('list_repos')).resolves.toMatchObject({
+      json: [
+        { repo: REPO, shown: false },
+        { repo: OTHER_REPO, shown: true },
+      ],
+    });
+  });
+
+  it('asks the chart to show the repositories, each once', async () => {
+    const { callTool, filters } = await setUp();
+
+    const answer = await callTool('show_repos', { repos: [REPO, REPO], reason: 'Hide the quiet ones' });
+
+    expect(answer).toMatchObject({ isError: false, json: { shown: [REPO] } });
+    expect(filters).toStrictEqual([{ repos: [REPO], reason: 'Hide the quiet ones' }]);
+  });
+
+  it.each([
+    { case: 'a repository that the config does not list', repos: [REPO, 'w/elsewhere'] },
+    { case: 'an empty list', repos: [] },
+  ])('refuses $case, asking the chart for nothing', async ({ repos }) => {
+    const { callTool, filters } = await setUp();
+
+    const answer = await callTool('show_repos', { repos, reason: 'Narrow the chart' });
+
+    expect(answer.isError).toBe(true);
+    expect(filters).toStrictEqual([]);
+  });
+
+  it('names the repository that it refuses', async () => {
+    const { callTool } = await setUp();
+
+    await expect(callTool('show_repos', { repos: ['w/elsewhere'], reason: 'Narrow' })).resolves.toMatchObject({
+      text: 'Not a configured repository, so nothing changed: w/elsewhere',
     });
   });
 
@@ -216,18 +262,24 @@ function buildRef(number: number): WorkItem['relations'][number]['ref'] {
 
 /**
  * Returns the tools' options over `store` and the three items on a host that writes labels, recording each suggestion
- * in `suggestions` and each commanded batch in `batches`.
+ * in `suggestions`, each commanded batch in `batches`, and each repository filter in `filters`.
  */
 function buildOptions(
   store: ReturnType<typeof createMemoryStore>,
   suggestions: { changes: SuggestedChange[]; scores: Record<string, ItemScores> }[],
   batches: CommandedBatch[],
+  filters: RepoFilter[],
+  shownRepos?: string[],
 ) {
   return {
     hasLabelWriter: true,
     onCommanded: (batch: CommandedBatch) => {
       batches.push(batch);
     },
+    onFiltered: (filter: RepoFilter) => {
+      filters.push(filter);
+    },
+    shownRepos,
     items: createItemsCache({ loadRepo: (repo) => Promise.resolve(repo === REPO ? [EPIC, CHILD, CLOSED] : []) }),
     repos: [REPO, OTHER_REPO],
     store,
@@ -239,12 +291,18 @@ function buildOptions(
   };
 }
 
-/** Connects a client to the tools over a memory store and the three items, recording each suggestion and batch. */
-async function setUp(initial: Parameters<typeof createMemoryStore>[0] = {}) {
+/**
+ * Connects a client to the tools over a memory store and the three items, with the chart showing `shownRepos`,
+ * recording each suggestion, batch, and repository filter.
+ */
+async function setUp(initial: Parameters<typeof createMemoryStore>[0] = {}, shownRepos?: string[]) {
   const store = createMemoryStore(initial);
   const suggestions: { changes: SuggestedChange[]; scores: Record<string, ItemScores> }[] = [];
   const batches: CommandedBatch[] = [];
-  const callTool = await connectToolClient(buildAgentToolServer(buildOptions(store, suggestions, batches)));
-  return { batches, callTool, store, suggestions };
+  const filters: RepoFilter[] = [];
+  const callTool = await connectToolClient(
+    buildAgentToolServer(buildOptions(store, suggestions, batches, filters, shownRepos)),
+  );
+  return { batches, callTool, filters, store, suggestions };
 }
 // endregion | Helpers
