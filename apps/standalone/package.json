@@ -19,13 +19,13 @@
     "top-right": "node src/cli/main.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.118.1",
+    "@agentclientprotocol/claude-agent-acp": "0.119.2",
     "@modelcontextprotocol/server": "2.6.0",
     "@top-right/adapter-github": "workspace:*",
     "@top-right/chart": "workspace:*",
     "@top-right/model": "workspace:*",
     "@top-right/store": "workspace:*",
-    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-react": "6.4.0",
     "@williamthorsen/toolbelt.acp": "0.4.1",
     "@williamthorsen/toolbelt.errors": "0.12.0",
     "react": "catalog:",
