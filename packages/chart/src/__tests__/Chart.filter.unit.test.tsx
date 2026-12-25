@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import type { Collection, StatusOverride, WorkItem } from '@top-right/model';
+import type { Collection, RepoScope, StatusOverride, WorkItem } from '@top-right/model';
 import { type ReactElement, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -326,6 +326,84 @@ describe(Chart, () => {
       expect(onShownReposChange).toHaveBeenLastCalledWith(new Set([REPO, CA, TOOLS]));
     });
   });
+
+  describe('with a host that holds the repo scope', () => {
+    const ABBREVIATIONS = { [REPO]: 'tr', [CA]: 'ca', [TOOLS]: 'tb' };
+    const COLLECTIONS: Collection[] = [{ id: 'c1', name: 'Product', repos: [REPO, CA] }];
+    const ITEMS = [buildItem({ number: 1 }), buildItem({ number: 2, repo: CA }), buildItem({ number: 3, repo: TOOLS })];
+
+    it('starts at the default collection while the host passes no scope', () => {
+      render(
+        <Chart
+          abbreviations={ABBREVIATIONS}
+          collections={COLLECTIONS}
+          defaultCollectionId="c1"
+          items={ITEMS}
+          onRepoScopeChange={vi.fn()}
+        />,
+      );
+
+      expect(getReposButton()).toHaveAccessibleName('Repos: Product');
+    });
+
+    it("shows the host's scope and follows a new one", () => {
+      const { rerender } = render(
+        <Chart abbreviations={ABBREVIATIONS} items={ITEMS} onRepoScopeChange={vi.fn()} repoScope={scopeOf(CA)} />,
+      );
+      expect(getReposButton()).toHaveAccessibleName('Repos: codeassembly');
+
+      rerender(
+        <Chart abbreviations={ABBREVIATIONS} items={ITEMS} onRepoScopeChange={vi.fn()} repoScope={scopeOf(TOOLS)} />,
+      );
+
+      expect(getReposButton()).toHaveAccessibleName('Repos: toolbelt');
+      expect(screen.getByRole('button', { name: /^3:/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^(ca\.)?2:/ })).not.toBeInTheDocument();
+    });
+
+    it('reports a change in the Repos menu, and shows it once the host passes it back', async () => {
+      const user = userEvent.setup();
+      const onRepoScopeChange = vi.fn();
+      renderWithHostScope(ITEMS, ABBREVIATIONS, onRepoScopeChange);
+
+      await chooseRepos(user, 'toolbelt (tb)');
+
+      expect(onRepoScopeChange).toHaveBeenCalledWith({ collectionIds: new Set(), repos: new Set([TOOLS]) });
+      expect(getReposButton()).toHaveAccessibleName('Repos: toolbelt');
+    });
+
+    it('reports the repository that a host-selected item adds to the scope', () => {
+      const onRepoScopeChange = vi.fn();
+      render(
+        <Chart
+          abbreviations={ABBREVIATIONS}
+          items={ITEMS}
+          onRepoScopeChange={onRepoScopeChange}
+          onSelectedKeyChange={vi.fn()}
+          repoScope={scopeOf(REPO)}
+          selectedKey={`${TOOLS}#3`}
+        />,
+      );
+
+      expect(onRepoScopeChange).toHaveBeenLastCalledWith({ collectionIds: new Set(), repos: new Set([REPO, TOOLS]) });
+    });
+
+    it('ends a running review when the host changes the scope', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <Chart abbreviations={ABBREVIATIONS} items={ITEMS} onRepoScopeChange={vi.fn()} repoScope={undefined} />,
+      );
+      await user.click(screen.getByRole('button', { name: 'Review unscored (3)' }));
+      expect(screen.getByRole('button', { name: 'End review' })).toBeInTheDocument();
+
+      rerender(
+        <Chart abbreviations={ABBREVIATIONS} items={ITEMS} onRepoScopeChange={vi.fn()} repoScope={scopeOf(TOOLS)} />,
+      );
+
+      expect(screen.queryByRole('button', { name: 'End review' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Review unscored (1)' })).toBeInTheDocument();
+    });
+  });
 });
 
 // region | Helpers
@@ -375,5 +453,32 @@ function renderWithCollections(
       onShownReposChange={onShownReposChange}
     />,
   );
+}
+/** Renders the chart with a host that holds the repo scope and passes back each change, as the page does. */
+function renderWithHostScope(
+  items: WorkItem[],
+  abbreviations: Record<string, string>,
+  onRepoScopeChange: (scope: RepoScope) => void,
+) {
+  function ScopeHost(): ReactElement {
+    const [scope, setScope] = useState<RepoScope | undefined>();
+    return (
+      <Chart
+        abbreviations={abbreviations}
+        items={items}
+        onRepoScopeChange={(next) => {
+          onRepoScopeChange(next);
+          setScope(next);
+        }}
+        repoScope={scope}
+      />
+    );
+  }
+  return render(<ScopeHost />);
+}
+
+/** Returns a scope of the repositories alone. */
+function scopeOf(...repos: string[]): RepoScope {
+  return { collectionIds: new Set(), repos: new Set(repos) };
 }
 // endregion | Helpers

@@ -8,6 +8,7 @@ import {
   type ItemScores,
   listBlockedKeys,
   type OpenStatus,
+  type RepoScope,
   revealItem,
   type ScoreField,
   type ScoreLabelMapping,
@@ -107,6 +108,13 @@ export interface ChartProps {
    * ones that it has not read; undefined stands for every repository.
    */
   onShownReposChange?: ((repos: ReadonlySet<string> | undefined) => void) | undefined;
+  /**
+   * The Repos filter's collections and repositories, read only while `onRepoScopeChange` is passed; the default
+   * collection when undefined. A new scope ends a running review.
+   */
+  repoScope?: RepoScope | undefined;
+  /** Reports a change of the Repos filter, which makes its scope the host's to hold. */
+  onRepoScopeChange?: ((scope: RepoScope) => void) | undefined;
 }
 
 /** The chart pane's initial share of the height that it splits with the table, as a percentage. */
@@ -142,6 +150,8 @@ export function Chart({
   showLines: hostShowLines,
   onShowLinesChange,
   onShownReposChange,
+  repoScope,
+  onRepoScopeChange,
 }: ChartProps): ReactElement {
   const selection = useSelection({ selectedKey: hostSelectedKey, onSelectedKeyChange });
   const [showAllEdges, setShowAllEdges] = useState(false);
@@ -156,12 +166,23 @@ export function Chart({
   );
   const blockedKeys = useMemo(() => listBlockedKeys(items), [items]);
   const graph = useMemo(() => buildRelationGraph(items), [items]);
-  const { filter, setFilter, shownRepos, visibleItems, visibleKeys, statusCounts, labelOf } = useItemFilter(
+  const {
+    filter,
+    setFilter,
+    shownRepos,
+    visibleItems,
+    visibleKeys,
+    statusCounts,
+    labelOf,
+    isScopeChangedByHost,
+    acknowledgeScope,
+  } = useItemFilter(
     items,
     overrides,
     abbreviations,
     collections,
     defaultCollectionId,
+    onRepoScopeChange && { scope: repoScope, onScopeChange: onRepoScopeChange },
   );
   useShownReposReport(shownRepos, onShownReposChange);
   const { selectedKey, isRevealing } = useVisibleSelection(selection, visibleKeys, (key) => {
@@ -188,6 +209,10 @@ export function Chart({
   });
   const chainView = useChainView(visibleItems, review);
   if (isRevealing && review.kind !== undefined) review.end();
+  if (isScopeChangedByHost) {
+    acknowledgeScope();
+    if (review.kind !== undefined) review.end();
+  }
   const matrix = useMatrix({
     keyRootRef: rootRef,
     items: visibleItems,
