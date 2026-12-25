@@ -84,7 +84,7 @@ export function listScoreLabels(mapping: ScoreLabelMapping): string[] {
   for (const entry of listLevelLabels(mapping)) {
     for (const label of entry.labels) if (!labels.has(label.toLowerCase())) labels.set(label.toLowerCase(), label);
   }
-  return [...labels.values()];
+  return labels.values().toArray();
 }
 
 /** Returns `mapping` with each label trimmed and each empty label dropped. */
