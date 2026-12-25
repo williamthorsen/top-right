@@ -1,5 +1,5 @@
 import { Chart } from '@top-right/chart';
-import { formatItemKey, type ItemPatch, type WorkItem } from '@top-right/model';
+import { buildDefaultFilter, formatItemKey, type ItemPatch, type RepoScope, type WorkItem } from '@top-right/model';
 import { type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 
 import { type ItemsResponse, itemsResponseSchema, repoReadsResponseSchema } from '#src/shared/items-response.ts';
@@ -28,6 +28,8 @@ export function App(): ReactElement {
   const [failure, setFailure] = useState<Failure>();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [shownRepos, setShownRepos] = useState<ReadonlySet<string>>();
+  // The Repos filter, which starts at the default collection on every load; undefined until the issues load.
+  const [repoScope, setRepoScope] = useState<RepoScope>();
   const [selectedKey, changeSelectedKey] = useUrlSelection();
   const [magnification, changeMagnification] = useStoredMagnification();
   const [showTitles, changeShowTitles] = useStoredSwitch(SHOW_TITLES_KEY, false);
@@ -96,6 +98,7 @@ export function App(): ReactElement {
         lastShown.current = new Set(Object.keys(data.reads));
         setScores(data.scores);
         setOverrides(data.overrides);
+        setRepoScope(buildDefaultFilter(data.defaultCollectionId ?? undefined, data.collections).scope);
         setState({ kind: 'loaded', data });
         void readRepos('/api/items/refresh', listStaleRepos(data.reads));
       } catch (error) {
@@ -178,6 +181,7 @@ export function App(): ReactElement {
           magnification={magnification}
           onKeep={writes.keepScores}
           onMagnificationChange={changeMagnification}
+          onRepoScopeChange={setRepoScope}
           onScoresChange={writes.changeScores}
           onScoresClear={writes.clearScores}
           onSelectedKeyChange={changeSelectedKey}
@@ -189,6 +193,7 @@ export function App(): ReactElement {
             if (item) writes.changeStatus(itemKey, status, item.state);
           }}
           overrides={overrides}
+          repoScope={repoScope}
           refresh={
             readAt === undefined
               ? undefined
