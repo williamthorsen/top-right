@@ -10,6 +10,7 @@ const ITEM: WorkItem = {
   url: 'https://github.com/o/r/issues/7',
   state: 'open',
   createdAt: '2026-11-01T09:00:00Z',
+  updatedAt: '2026-11-01T09:00:00Z',
   labels: ['feature'],
   relations: [],
 };

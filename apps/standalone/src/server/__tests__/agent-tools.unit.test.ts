@@ -24,6 +24,7 @@ const CHILD = buildItem(2, {
   sourceStatus: 'backlog',
   relations: [{ kind: 'parent', ref: buildRef(1) }],
   createdAt: '2026-11-05T09:00:00Z',
+  updatedAt: '2026-11-05T09:00:00Z',
 });
 const CLOSED = buildItem(3, { state: 'closed' });
 
@@ -248,6 +249,7 @@ function buildItem(number: number, overrides: Partial<WorkItem> = {}): WorkItem 
     url: `https://github.com/${REPO}/issues/${number}`,
     state: 'open',
     createdAt: '2026-11-01T09:00:00Z',
+    updatedAt: '2026-11-01T09:00:00Z',
     labels: [],
     relations: [],
     ...overrides,

@@ -140,7 +140,13 @@ describe(listBlockedKeys, () => {
 
 // region | Helpers
 function buildItem(number: number, relations: Relation[] = [], state: ItemRef['state'] = 'open'): WorkItem {
-  return { ...buildRef(number, state), createdAt: '2026-11-01T09:00:00Z', labels: [], relations };
+  return {
+    ...buildRef(number, state),
+    createdAt: '2026-11-01T09:00:00Z',
+    labels: [],
+    relations,
+    updatedAt: '2026-11-01T09:00:00Z',
+  };
 }
 
 function buildRef(number: number, state: ItemRef['state'] = 'open'): ItemRef {

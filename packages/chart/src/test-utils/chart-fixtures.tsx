@@ -25,6 +25,7 @@ export function buildItem(overrides: Partial<WorkItem> & Pick<WorkItem, 'number'
     url: `https://github.com/${repo}/issues/${overrides.number}`,
     state: 'open',
     createdAt: '2026-11-01T09:00:00Z',
+    updatedAt: '2026-11-01T09:00:00Z',
     labels: ['feature'],
     relations: [],
     ...overrides,

@@ -45,6 +45,7 @@ const OTHER_ITEM = {
   title: 'Share the helpers',
   url: `https://github.com/${OTHER_REPO}/issues/3`,
   createdAt: '2026-11-01T09:00:00Z',
+  updatedAt: '2026-11-01T09:00:00Z',
   state: 'open' as const,
   labels: [],
   relations: [],

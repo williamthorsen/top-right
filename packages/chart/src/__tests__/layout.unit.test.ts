@@ -223,6 +223,7 @@ describe(placeItems, () => {
     url: 'https://github.com/williamthorsen/top-right/issues/1',
     state: 'open',
     createdAt: at,
+    updatedAt: at,
     labels: [],
     relations: [],
   };

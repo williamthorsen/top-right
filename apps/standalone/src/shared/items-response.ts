@@ -44,6 +44,7 @@ export const itemsResponseSchema = z.object({
       relations: z.array(
         z.object({ kind: z.enum(['blocked-by', 'blocking', 'parent', 'sub-issue']), ref: itemRefSchema }),
       ),
+      updatedAt: z.string(),
     }),
   ),
   abbreviations: z.record(z.string(), z.string()),
