@@ -42,7 +42,7 @@ export function App(): ReactElement {
   const loaded = state.kind === 'loaded' ? state.data : undefined;
   const writes = useItemWrites(loaded, patchItems, setFailure);
   const { scores, setScores, overrides, setOverrides, countWrites, takeNewerPatches } = writes;
-  const agentPanel = useAgentPanel(loaded, setScores, changeSelectedKey);
+  const agentPanel = useAgentPanel(loaded, writes.applyWrittenItem, changeSelectedKey);
   // The repositories that a read or a refresh is fetching, which a second request for them skips.
   const reposInFlight = useRef(new Set<string>());
   // The repositories that the chart showed when it last reported, so that a report asks only for the newly shown ones.
