@@ -29,6 +29,8 @@ export interface WorkItem extends ItemRef {
   relations: Relation[];
   /** The open item's status where its source tracks one; unset when the source does not. */
   sourceStatus?: OpenStatus;
+  /** When the item last changed at its source, as an ISO timestamp. */
+  updatedAt: string;
 }
 
 /** The fields of an item that a write at its source can change, as a write reports them. */

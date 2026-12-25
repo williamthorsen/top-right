@@ -464,6 +464,7 @@ describe('with the selection in the URL', () => {
         url: 'https://github.com/williamthorsen/top-right/issues/13',
         state: 'open',
         createdAt: '2026-11-01T09:00:00Z',
+        updatedAt: '2026-11-01T09:00:00Z',
         labels: ['feature'],
         relations: [],
       },

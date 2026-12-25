@@ -31,6 +31,7 @@ query Issues(
         url
         state
         createdAt
+        updatedAt
         closedAt
         labels(first: ${LABEL_LIMIT}) { nodes { name } }
         blockedBy(first: ${RELATION_LIMIT}) { nodes { ...IssueRef } }

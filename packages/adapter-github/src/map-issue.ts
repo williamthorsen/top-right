@@ -14,6 +14,7 @@ const issueSchema = issueRefSchema
   .omit({ repository: true })
   .extend({
     createdAt: z.string(),
+    updatedAt: z.string(),
     closedAt: z.string().nullable(),
     labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
     blockedBy: z.object({ nodes: z.array(issueRefSchema) }),
@@ -55,6 +56,7 @@ export function mapIssue(issue: GitHubIssue, repo: string): WorkItem {
       ...mapRelations('parent', issue.parent ? [issue.parent] : []),
       ...mapRelations('sub-issue', issue.subIssues.nodes),
     ],
+    updatedAt: issue.updatedAt,
   };
 }
 

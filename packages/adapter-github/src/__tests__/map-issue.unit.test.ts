@@ -6,7 +6,7 @@ import pageOne from './fixtures/open-issues.page-1.json' with { type: 'json' };
 const REPO = 'williamthorsen/top-right';
 
 describe(mapIssue, () => {
-  it('maps an issue with its labels and every kind of relation', () => {
+  it('maps an issue with its update time, its labels, and every kind of relation', () => {
     const issue = findIssue(12);
 
     expect(mapIssue(issue, REPO)).toMatchObject({
@@ -15,6 +15,7 @@ describe(mapIssue, () => {
       url: `https://github.com/${REPO}/issues/12`,
       state: 'open',
       createdAt: '2026-11-12T09:00:00Z',
+      updatedAt: '2026-12-01T10:30:00Z',
       labels: ['feature'],
       relations: [
         { kind: 'blocked-by', ref: { repo: REPO, number: 11, state: 'open' } },

@@ -157,6 +157,7 @@ function buildItem(repo: string, number: number, state: ItemState = 'open'): Wor
     url: `https://example.test/${number}`,
     state,
     createdAt: '2026-11-01T09:00:00Z',
+    updatedAt: '2026-11-01T09:00:00Z',
     labels: [],
     relations: [],
   };
