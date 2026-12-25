@@ -64,6 +64,35 @@ describe('POST /api/agent/run', () => {
     expect(store.state.scores[ITEM_KEY]?.urgency?.by).toBe('agent');
   });
 
+  it('streams a commanded batch for the author to confirm, writing nothing', async () => {
+    const store = createMemoryStore();
+    const url = await startAgentServer(async function* ({ callTool }) {
+      yield {
+        type: 'update',
+        update: { sessionUpdate: 'tool_call', toolCallId: '1', title: 'mcp__topright__apply_scores' },
+      };
+      await callTool('apply_scores', {
+        changes: [{ itemKey: ITEM_KEY, scores: { urgency: 'critical' } }],
+        reason: 'Raise it',
+      });
+      yield stopped('end_turn');
+    }, store);
+
+    await expect(runPrompt(url)).resolves.toStrictEqual([
+      { type: 'started', at: AT },
+      { type: 'activity', text: 'Preparing changes' },
+      {
+        type: 'commanded',
+        id: 1,
+        reason: 'Raise it',
+        entries: [{ itemKey: ITEM_KEY, scores: { urgency: 'critical' } }],
+        changes: [{ itemKey: ITEM_KEY, field: 'urgency', to: 'critical' }],
+      },
+      { type: 'ended', outcome: 'proposed' },
+    ]);
+    expect(store.state.scores).toStrictEqual({});
+  });
+
   it('reports a run that ends without an answer or a suggestion as empty', async () => {
     const url = await startAgentServer(function* () {
       yield message('  ');

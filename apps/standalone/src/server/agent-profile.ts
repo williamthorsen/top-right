@@ -17,7 +17,7 @@ import type { AgentConfig } from './config.ts';
 export const TOOL_SERVER_NAME = 'topright';
 
 /** The tools of the host's MCP server, the only tools that the permission policy allows. */
-export const AGENT_TOOL_NAMES = ['list_items', 'list_repos', 'suggest_scores'] as const;
+export const AGENT_TOOL_NAMES = ['apply_scores', 'list_items', 'list_repos', 'suggest_scores'] as const;
 
 const claudeToolCallMetaSchema = z.object({
   claudeCode: z.object({ mcpServer: z.object({ name: z.string() }) }),

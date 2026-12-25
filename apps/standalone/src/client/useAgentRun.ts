@@ -116,6 +116,8 @@ function applyEvent(run: AgentRun, event: AgentEvent): AgentRun {
       return { ...run, message: run.message + event.text };
     case 'suggested':
       return { ...run, suggestions: [...run.suggestions, ...event.changes] };
+    case 'commanded':
+      return run;
     case 'discarded':
       return { ...run, isDiscarded: run.suggestions.length > 0 };
     case 'ended':

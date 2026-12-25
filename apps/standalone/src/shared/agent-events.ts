@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { itemScoresSchema } from './items-response.ts';
+import { scoresRequestSchema } from './write-requests.ts';
 
 /** The body of `POST /api/agent/run`: the author's instruction. */
 export const agentRunRequestSchema = z.object({ prompt: z.string().trim().min(1).max(4000) });
@@ -13,8 +14,16 @@ export const agentDiscardResponseSchema = z.object({ scores: z.record(z.string()
 
 const scoreValueSchema = z.union([z.string(), z.number()]);
 
+/** A change to one of an item's scores, from the score that it held. */
+const scoreChangeSchema = z.object({
+  itemKey: z.string(),
+  field: z.enum(['effort', 'progress', 'urgency', 'value']),
+  from: scoreValueSchema.optional(),
+  to: scoreValueSchema,
+});
+
 /** How a run ended, as the page reports it. */
-export const agentOutcomeSchema = z.enum(['answered', 'cancelled', 'empty', 'failed', 'suggested']);
+export const agentOutcomeSchema = z.enum(['answered', 'cancelled', 'empty', 'failed', 'proposed', 'suggested']);
 
 /** One line of the run's stream, which `POST /api/agent/run` answers as NDJSON. */
 export const agentEventSchema = z.discriminatedUnion('type', [
@@ -23,16 +32,19 @@ export const agentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message'), text: z.string() }),
   z.object({
     type: z.literal('suggested'),
-    changes: z.array(
-      z.object({
-        itemKey: z.string(),
-        field: z.enum(['effort', 'progress', 'urgency', 'value']),
-        from: scoreValueSchema.optional(),
-        to: scoreValueSchema,
-        reason: z.string(),
-      }),
-    ),
+    changes: z.array(scoreChangeSchema.extend({ reason: z.string() })),
     scores: z.record(z.string(), itemScoresSchema),
+  }),
+  z.object({
+    type: z.literal('commanded'),
+    /** The batch's number within the run. */
+    id: z.number(),
+    reason: z.string(),
+    /** The writes that the author's confirmation posts, one per item. */
+    entries: z.array(scoresRequestSchema),
+    changes: z.array(scoreChangeSchema),
+    /** The labels that each item's write adds and removes, present where the host writes labels. */
+    labels: z.record(z.string(), z.object({ add: z.array(z.string()), remove: z.array(z.string()) })).optional(),
   }),
   z.object({ type: z.literal('discarded'), scores: z.record(z.string(), itemScoresSchema) }),
   z.object({
