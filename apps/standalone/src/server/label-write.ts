@@ -104,17 +104,15 @@ const LABELLED_FIELDS: readonly ScoreField[] = ['urgency', 'value', 'effort'];
 /** The outcome of writing an item's levels to its labels. */
 type LabelWriteResult =
   | { kind: 'none' }
-  | { kind: 'refused'; status: 400 | 502; error: string; missingLabels?: MissingLabels }
+  | { kind: 'refused'; status: 400; error: string }
+  | { kind: 'refused'; status: 502; error: string; missingLabels?: MissingLabels }
   | { kind: 'written'; labels: string[] };
 
 /** Returns the HTTP answer to a refused label write. */
-function answerRefusal({
-  status,
-  error,
-  missingLabels,
-}: Extract<LabelWriteResult, { kind: 'refused' }>): AuthorWriteAnswer {
-  if (status === 400) return { status, body: { error } };
-  return { status, body: { error, ...(missingLabels && { missingLabels }) } };
+function answerRefusal(result: Extract<LabelWriteResult, { kind: 'refused' }>): AuthorWriteAnswer {
+  if (result.status === 400) return { status: 400, body: { error: result.error } };
+  const { error, missingLabels } = result;
+  return { status: 502, body: { error, ...(missingLabels && { missingLabels }) } };
 }
 
 /**
