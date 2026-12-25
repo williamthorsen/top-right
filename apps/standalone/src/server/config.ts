@@ -65,6 +65,11 @@ const configSchema = z
     }
   });
 
+// Keeps every field that the edit does not touch, including fields that `configSchema` drops or defaults.
+const rawConfigSchema = z.looseObject({
+  repos: z.array(z.looseObject({ repo: z.string(), project: z.string().optional() })),
+});
+
 /**
  * The host's config: the repositories to read, as `owner/name`, how far back to read closed issues, and the GitHub
  * Project whose Status field supplies a repository's status.
@@ -90,6 +95,43 @@ export interface AgentConfig {
   model?: string | undefined;
   /** The command that starts the harness; each harness has a default. */
   command?: string | undefined;
+}
+
+/** One change to the config file's repository list: a repository to add, or one to remove. */
+export type ReposEdit = { add: string } | { remove: string };
+
+/** A refused edit of the config file, with a message for the author that names the repository and the fix. */
+export class ConfigEditRefusal extends Error {
+  override name = 'ConfigEditRefusal';
+}
+
+/**
+ * Applies `edit` to the repository list in `text`, the config file at `path`, keeping every other field, and returns
+ * the new text with the config that it parses to. Throws a `ConfigEditRefusal` when the edit or the file is invalid.
+ */
+export function applyReposEdit(text: string, path: string, edit: ReposEdit): { text: string; config: HostConfig } {
+  const current = parseForEdit(text, path);
+  const raw = rawConfigSchema.parse(JSON.parse(text));
+  if ('add' in edit) {
+    if (findEntryIndex(raw.repos, edit.add) !== -1) throw new ConfigEditRefusal(`${edit.add} is already listed.`);
+    raw.repos.push({ repo: edit.add });
+  } else {
+    const index = findEntryIndex(raw.repos, edit.remove);
+    if (index === -1) throw new ConfigEditRefusal(`${edit.remove} is not listed in the config file.`);
+    if (raw.repos.length === 1) {
+      throw new ConfigEditRefusal(`${edit.remove} is the only repository, and the config file must list one.`);
+    }
+    const [removed] = raw.repos.splice(index, 1);
+    const project = removed && current.projectOf[removed.repo];
+    const stillNamed = raw.repos.some((entry) => entry.project && canonicalizeProjectUrl(entry.project) === project);
+    if (project !== undefined && current.projectOptions[project] !== undefined && !stillNamed) {
+      throw new ConfigEditRefusal(
+        `${edit.remove} names a GitHub Project whose status options the config file lists. Remove the repository and the project's options in ${path}.`,
+      );
+    }
+  }
+  const nextText = `${JSON.stringify(raw, null, 2)}\n`;
+  return { text: nextText, config: parseForEdit(nextText, path) };
 }
 
 /** Returns the moment from which a refresh at `now` reads closed issues, or undefined when it reads none. */
@@ -154,5 +196,21 @@ export function parseConfig(text: string, path: string): HostConfig {
 /** Returns the canonical form of a project URL, or undefined when `url` is not one. */
 function canonicalizeProjectUrl(url: string): string | undefined {
   return parseProjectUrl(url)?.url;
+}
+
+/** Returns the index of the entry for `repo`, compared case-insensitively as GitHub compares names, or -1. */
+function findEntryIndex(entries: ReadonlyArray<{ repo: string }>, repo: string): number {
+  const wanted = repo.toLowerCase();
+  return entries.findIndex((entry) => entry.repo.toLowerCase() === wanted);
+}
+
+/** Parses `text` as `parseConfig` does, refusing an edit of a file that is invalid. */
+function parseForEdit(text: string, path: string): HostConfig {
+  try {
+    return parseConfig(text, path);
+  } catch (error) {
+    if (error instanceof StartupError) throw new ConfigEditRefusal(error.message, { cause: error });
+    throw error;
+  }
 }
 // endregion | Helpers
