@@ -85,7 +85,10 @@ describe('POST /api/scores/clear', () => {
     const response = await post(`${baseUrl}/api/scores/clear`, { itemKey: ITEM_KEY, fields: ['effort'] });
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toStrictEqual({ error: expect.stringMatching(/labels changed.*disk full/) });
+    expect(await response.json()).toStrictEqual({
+      error: expect.stringMatching(/labels changed.*disk full/),
+      labels: [],
+    });
   });
 
   it('clears a field named twice once', async () => {

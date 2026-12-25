@@ -11,6 +11,40 @@ import { z } from 'zod';
 
 import { itemScoresSchema, statusOverrideSchema } from './items-response.ts';
 
+/** The body of `POST /api/scores/batch`: the scores of one or more items, each named once. */
+export const batchScoresRequestSchema = z.object({
+  entries: z
+    .array(z.lazy(() => scoresRequestSchema))
+    .min(1, 'expected at least one entry')
+    .refine(
+      (entries) => new Set(entries.map((entry) => entry.itemKey)).size === entries.length,
+      'an item appears more than once',
+    ),
+});
+
+/**
+ * The body of a `POST /api/scores/batch` answer: each item's outcome in the order of the request, its resulting scores
+ * and labels, or why its write was refused, with the labels that a write left when the store failed after it.
+ */
+export const batchScoresResponseSchema = z.object({
+  outcomes: z.array(
+    z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('written'),
+        itemKey: z.string(),
+        scores: itemScoresSchema,
+        labels: z.array(z.string()).exactOptional(),
+      }),
+      z.object({
+        kind: z.literal('refused'),
+        itemKey: z.string(),
+        error: z.string(),
+        labels: z.array(z.string()).exactOptional(),
+      }),
+    ]),
+  ),
+});
+
 /** The body of `POST /api/scores/clear`: the item and the scores to clear, each named once. */
 export const clearRequestSchema = z.object({
   itemKey: z.string().min(1),
@@ -72,6 +106,7 @@ export const statusResponseSchema = statusPatchSchema.extend({
   override: statusOverrideSchema.nullable(),
 });
 
+export type BatchScoresResponse = z.infer<typeof batchScoresResponseSchema>;
 export type ClearRequest = z.infer<typeof clearRequestSchema>;
 export type KeepRequest = z.infer<typeof keepRequestSchema>;
 export type ScoresRequest = z.infer<typeof scoresRequestSchema>;

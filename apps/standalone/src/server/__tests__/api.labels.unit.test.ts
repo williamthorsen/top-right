@@ -121,7 +121,10 @@ describe('author writes on a host that writes labels', () => {
     const response = await post(`${baseUrl}/api/scores`, { itemKey: ITEM_KEY, scores: { urgency: 'low' } });
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toStrictEqual({ error: expect.stringMatching(/labels changed.*disk full/) });
+    expect(await response.json()).toStrictEqual({
+      error: expect.stringMatching(/labels changed.*disk full/),
+      labels: ['urgency:low'],
+    });
   });
 });
 
