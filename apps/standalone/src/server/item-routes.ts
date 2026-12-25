@@ -260,8 +260,15 @@ export function createItemRoutes({
 // region | Helpers
 /** Returns an item's outcome in a batch from the answer to its write. */
 function describeOutcome(itemKey: string, answer: AuthorWriteAnswer): BatchScoresResponse['outcomes'][number] {
+  if (answer.status === 200) {
+    const { labels } = answer.body;
+    return { kind: 'written', itemKey, scores: answer.body.scores, ...(labels && { labels }) };
+  }
+  if (answer.status === 502) {
+    const { missingLabels } = answer.body;
+    return { kind: 'refused', itemKey, error: answer.body.error, ...(missingLabels && { missingLabels }) };
+  }
   const { labels } = answer.body;
-  if (answer.status === 200) return { kind: 'written', itemKey, scores: answer.body.scores, ...(labels && { labels }) };
   return { kind: 'refused', itemKey, error: answer.body.error, ...(labels && { labels }) };
 }
 

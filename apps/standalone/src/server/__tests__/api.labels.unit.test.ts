@@ -1,3 +1,4 @@
+import { MissingLabelsError } from '@top-right/adapter-github';
 import { DEFAULT_SCORE_LABEL_MAPPING, type ItemScores, type ScoreLabelMapping } from '@top-right/model';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -110,6 +111,27 @@ describe('author writes on a host that writes labels', () => {
 
     expect(response.status).toBe(row.status);
     expect(await response.json()).toStrictEqual({ error: expect.stringContaining(row.error) });
+    expect(store.state.scores[ITEM_KEY]).toStrictEqual(stored);
+  });
+
+  it.each([
+    { path: '/api/scores', body: { itemKey: ITEM_KEY, scores: { urgency: 'high', value: 'should-have' } } },
+    { path: '/api/keep', body: { itemKey: ITEM_KEY } },
+  ])('if the repository lacks labels, answers $path with 502 naming them', async ({ path, body }) => {
+    const stored: ItemScores = { urgency: { score: 'high', by: 'agent', at: EARLIER } };
+    const store = createMemoryStore({ scores: { [ITEM_KEY]: stored } });
+    const labelWriter = vi.fn<LabelWriter>(() =>
+      Promise.reject(new MissingLabelsError(ITEM.repo, ['urgency:high', 'value:should-have'])),
+    );
+    const baseUrl = await startServer({ store, labelWriter });
+
+    const response = await post(`${baseUrl}${path}`, body);
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toStrictEqual({
+      error: `${ITEM.repo} has no label "urgency:high", "value:should-have"`,
+      missingLabels: { repo: ITEM.repo, labels: ['urgency:high', 'value:should-have'] },
+    });
     expect(store.state.scores[ITEM_KEY]).toStrictEqual(stored);
   });
 

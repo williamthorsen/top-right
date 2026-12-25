@@ -1,3 +1,4 @@
+import { MissingLabelsError } from '@top-right/adapter-github';
 import {
   DEFAULT_SCORE_LABEL_MAPPING,
   type ItemRef,
@@ -11,15 +12,19 @@ import {
 import type { Store } from '@top-right/store';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
+import type { MissingLabels } from '#src/shared/write-requests.ts';
+
 import type { ItemsCache } from './items-cache.ts';
 
 /**
  * The HTTP answer to an author's write: the item's resulting scores, and its labels when the host wrote them, or the
- * error, with the labels that a write left when the store failed after it.
+ * error, with the labels that a write left when the store failed after it, or the labels that the repository lacks
+ * when the source refused the write for them.
  */
 export type AuthorWriteAnswer =
   | { status: 200; body: { itemKey: string; scores: ItemScores; labels?: string[] } }
-  | { status: 400 | 500 | 502; body: { error: string; labels?: string[] } };
+  | { status: 400 | 500; body: { error: string; labels?: string[] } }
+  | { status: 502; body: { error: string; missingLabels?: MissingLabels } };
 
 /** What a host needs to answer an author's write. */
 export interface AuthorWriteContext {
@@ -53,7 +58,7 @@ export async function clearAuthorScores(
   const result: LabelWriteResult = labelWriter
     ? await writeLevelsToLabels(labelWriter, itemKey, levels, (await store.readUserState(userId)).scoreLabelMapping)
     : { kind: 'none' };
-  if (result.kind === 'refused') return { status: result.status, body: { error: result.error } };
+  if (result.kind === 'refused') return answerRefusal(result);
   if (result.kind === 'none')
     return { status: 200, body: { itemKey, scores: await store.clearScores(userId, itemKey, fields) } };
   return saveAfterLabelWrite(items, itemKey, result.labels, () => store.clearScores(userId, itemKey, fields));
@@ -84,7 +89,7 @@ export async function writeAuthorChange(
           state.scoreLabelMapping,
         )
       : { kind: 'none' };
-  if (result.kind === 'refused') return { status: result.status, body: { error: result.error } };
+  if (result.kind === 'refused') return answerRefusal(result);
   if (result.kind === 'none') return { status: 200, body: { itemKey, scores: await write() } };
   return saveAfterLabelWrite(items, itemKey, result.labels, async () => {
     await write();
@@ -98,7 +103,19 @@ const LABELLED_FIELDS: readonly ScoreField[] = ['urgency', 'value', 'effort'];
 
 /** The outcome of writing an item's levels to its labels. */
 type LabelWriteResult =
-  { kind: 'none' } | { kind: 'refused'; status: 400 | 502; error: string } | { kind: 'written'; labels: string[] };
+  | { kind: 'none' }
+  | { kind: 'refused'; status: 400 | 502; error: string; missingLabels?: MissingLabels }
+  | { kind: 'written'; labels: string[] };
+
+/** Returns the HTTP answer to a refused label write. */
+function answerRefusal({
+  status,
+  error,
+  missingLabels,
+}: Extract<LabelWriteResult, { kind: 'refused' }>): AuthorWriteAnswer {
+  if (status === 400) return { status, body: { error } };
+  return { status, body: { error, ...(missingLabels && { missingLabels }) } };
+}
 
 /**
  * Patches the cached item with the labels that a label write left, then runs `save` and answers with the item's
@@ -141,7 +158,9 @@ async function writeLevelsToLabels(
   try {
     return { kind: 'written', labels: await writer(ref, plan) };
   } catch (error) {
-    return { kind: 'refused', status: 502, error: describeError(error) };
+    const missingLabels =
+      error instanceof MissingLabelsError ? { repo: error.repo, labels: [...error.labels] } : undefined;
+    return { kind: 'refused', status: 502, error: describeError(error), ...(missingLabels && { missingLabels }) };
   }
 }
 // endregion | Helpers
