@@ -127,8 +127,9 @@ export function parseScoreBatch(json: unknown, { openKeys, mapping }: BatchLimit
 
 /**
  * Plans `json` as a batch of scores that the author commanded for the open `items`, without writing it. Each level that
- * the author already holds, through a label, an author score, or the score that an agent's pending score replaced, is
- * dropped, and each change is reported from that level. Where `hasLabelWriter`, each entry also states the labels that
+ * a label or an author score already holds is dropped. A field that an agent's pending score holds is kept, because the
+ * author's write settles it, and its change is reported from the score that the pending score replaced, or from the
+ * pending score when the author restates that level. Where `hasLabelWriter`, each entry also states the labels that
  * writing it as the author adds to the item and removes from it.
  */
 export async function planCommandedBatch(
@@ -147,10 +148,11 @@ export async function planCommandedBatch(
   const changes: ScoreChange[] = [];
   for (const { itemKey, scores: values } of batch.entries) {
     const labels = itemsByKey.get(itemKey)?.labels ?? [];
-    const held = readAuthorHeldScores(resolveItemScores(scores[itemKey], labels, mapping));
-    const commanded = omitHeldValues(values, held);
+    const resolved = resolveItemScores(scores[itemKey], labels, mapping);
+    const commanded = omitHeldValues(values, readSettledScores(resolved));
+    const origins = readChangeOrigins(resolved, commanded);
     const fieldChanges = SCORE_FIELDS.flatMap(
-      (field) => planFieldChange(itemKey, field, held[field], commanded[field]) ?? [],
+      (field) => planFieldChange(itemKey, field, origins[field], commanded[field]) ?? [],
     );
     if (fieldChanges.length === 0) continue;
     changes.push(...fieldChanges);
@@ -228,6 +230,12 @@ export async function writeScoreBatch(
 }
 
 // region | Helpers
+interface ResolvedEntry<T> {
+  score: T;
+  by: 'agent' | 'author' | 'label';
+  previous?: T;
+}
+
 /** Returns the values of `values` that differ from the ones in `held`. */
 function omitHeldValues(values: Scores, held: Scores): Scores {
   return compactScores({
@@ -256,21 +264,35 @@ function planItemLabelChange(
   };
 }
 
-/** Returns the score that the author holds in each field: a label's or the author's own, or what an agent replaced. */
-function readAuthorHeldScores(resolved: ResolvedItemScores): Scores {
+/** Returns the level from which writing `to` over a resolved entry is reported. */
+function readChangeOrigin<T>(entry: ResolvedEntry<T> | undefined, to: T | undefined): T | undefined {
+  if (entry?.by !== 'agent') return entry?.score;
+  return entry.previous === to ? entry.score : entry.previous;
+}
+
+/** Returns, for each field of `commanded`, the level from which its change is reported. */
+function readChangeOrigins(resolved: ResolvedItemScores, commanded: Scores): Scores {
   return compactScores({
-    urgency: readHeldScore(resolved.urgency),
-    value: readHeldScore(resolved.value),
-    effort: readHeldScore(resolved.effort),
-    progress: readHeldScore(resolved.progress),
+    urgency: readChangeOrigin(resolved.urgency, commanded.urgency),
+    value: readChangeOrigin(resolved.value, commanded.value),
+    effort: readChangeOrigin(resolved.effort, commanded.effort),
+    progress: readChangeOrigin(resolved.progress, commanded.progress),
   });
 }
 
-/** Returns the score that the author holds in a resolved entry. */
-function readHeldScore<T>(
-  entry: { score: T; by: 'agent' | 'author' | 'label'; previous?: T } | undefined,
-): T | undefined {
-  return entry?.by === 'agent' ? entry.previous : entry?.score;
+/** Returns the score that a label or the author holds in each field, omitting a field that an agent's score holds. */
+function readSettledScores(resolved: ResolvedItemScores): Scores {
+  return compactScores({
+    urgency: readSettledScore(resolved.urgency),
+    value: readSettledScore(resolved.value),
+    effort: readSettledScore(resolved.effort),
+    progress: readSettledScore(resolved.progress),
+  });
+}
+
+/** Returns the score of a resolved entry that a label or the author holds. */
+function readSettledScore<T>(entry: ResolvedEntry<T> | undefined): T | undefined {
+  return entry?.by === 'agent' ? undefined : entry?.score;
 }
 
 function planFieldChange<F extends ScoreField>(

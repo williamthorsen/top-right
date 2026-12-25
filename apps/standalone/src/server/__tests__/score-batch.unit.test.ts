@@ -177,6 +177,26 @@ describe(planCommandedBatch, () => {
     });
   });
 
+  it('keeps a restated level that an agent’s pending score contradicts, reporting the change from the pending score', async () => {
+    const store = createMemoryStore({
+      scores: { 'o/r#1': { urgency: { score: 'low', by: 'agent', at: AT, previous: 'high' } } },
+    });
+
+    const plan = await planCommandedBatch(
+      store,
+      USER,
+      [buildItem(1)],
+      [{ itemKey: 'o/r#1', scores: { urgency: 'high' } }],
+      { hasLabelWriter: false },
+    );
+
+    expect(plan).toStrictEqual({
+      kind: 'valid',
+      entries: [{ itemKey: 'o/r#1', scores: { urgency: 'high' } }],
+      changes: [{ itemKey: 'o/r#1', field: 'urgency', from: 'low', to: 'high' }],
+    });
+  });
+
   it('states the labels that the write adds and removes on a host that writes labels', async () => {
     const plan = await planCommandedBatch(
       createMemoryStore(),
