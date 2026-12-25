@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 import { GitHubAdapterError, GitHubScopeError, type GraphqlRequest } from './fetch-issues.ts';
 
-/** The most labels that one label search reads; a search matches names that contain its text, as `effort:13` does for `effort:1`. */
+/**
+ * The most labels that one label search reads; a search matches every name that contains its text, as `effort:13` does
+ * for `effort:1`.
+ */
 const LABEL_SEARCH_LIMIT = 100;
 
 /** A repository's label, as a label lookup returns it. */

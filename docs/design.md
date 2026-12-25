@@ -336,7 +336,7 @@ The package split is settled for the MVP, whose epic is #10. It follows the base
 
 - `packages/model`: work items, scores keyed by user, status categories and the override, relationships and the longest blocker chain, the work-type classifier and its mapping, the score-label mapping and the resolution of label scores, collections and the repos that a filter's selection resolves to, and the review queues
 - `packages/chart`: the browser chart, its detail pane, the table, the Repos filter, and the Settings forms, collections among them, which take props only, with the cell packing and the gutters inside it, and the selection that the chart and the table share
-- `packages/adapter-github`: the GitHub adapter, which reads issues, writes their labels, and provides the status strategies
+- `packages/adapter-github`: the GitHub adapter, which reads issues, writes their labels, creates missing score labels, and provides the status strategies
 - `packages/store`: the store interface, with scores, status overrides, the last visit, and the settings that Settings edits (the type mapping, the score-label mapping, the repo abbreviations, and the collections with the default collection), each per user, and the conformance tests that every store runs
 - `apps/standalone`: the local host, which implements the store on SQLite, keeps the last read of the issues in memory, writes the author's levels to labels through the adapter, serves the page with its header and the Repositories section of Settings, runs the author's agent behind the chat panel with the host's own tools, and keeps the selection in the page's URL
 

@@ -9,7 +9,7 @@ export interface LabelChange {
   remove: readonly string[];
 }
 
-/** A label write that a repository refuses because it lacks labels to add; names the repository and every such label. */
+/** The refusal of a label write whose repository lacks labels to add, naming the repository and every such label. */
 export class MissingLabelsError extends GitHubAdapterError {
   override name = 'MissingLabelsError';
   readonly repo: string;
