@@ -43,7 +43,10 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     element.focus();
   });
 
-  // A disabled button loses focus, so a refusal returns focus to the control that sent the edit.
+  /**
+   * Sends one edit and shows its refusal, if any; a disabled button loses focus, so a refusal returns focus to the
+   * control that sent the edit.
+   */
   async function edit(request: ReposEditRequest, onRefusal: FocusTarget, afterSuccess: () => void): Promise<void> {
     setOutcome(undefined);
     setIsEditing(true);
@@ -57,6 +60,7 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     afterSuccess();
   }
 
+  /** Adds the typed repository, or reports a malformed name at the field without sending it. */
   async function add(event: SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const parsed = repoNameSchema.safeParse(value);
@@ -68,6 +72,7 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     await edit({ add: parsed.data }, { kind: 'field' }, closeForm);
   }
 
+  /** Removes `repo`, and moves focus to the row after it, or before it when it was the last. */
   async function remove(repo: string): Promise<void> {
     const index = repos.indexOf(repo);
     const neighbour = repos[index + 1] ?? repos[index - 1];
@@ -76,11 +81,13 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     });
   }
 
+  /** Opens the add form and focuses its field. */
   function openForm(): void {
     setIsAdding(true);
     focusTarget.current = { kind: 'field' };
   }
 
+  /** Closes the add form, clears it, and returns focus to its action. */
   function closeForm(): void {
     setIsAdding(false);
     setValue('');
@@ -88,6 +95,7 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     focusTarget.current = { kind: 'add-button' };
   }
 
+  /** Returns the rendered element that `target` names, if it is rendered. */
   function findFocusElement(target: FocusTarget): HTMLElement | null | undefined {
     if (target.kind === 'add-button') return addButtonRef.current;
     if (target.kind === 'field') return fieldRef.current;
