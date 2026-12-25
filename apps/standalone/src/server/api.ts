@@ -10,6 +10,7 @@ import type { AgentConfig } from './config.ts';
 import { sendJson } from './http-json.ts';
 import { createItemRoutes } from './item-routes.ts';
 import type { ItemsCache } from './items-cache.ts';
+import { createLabelRoutes, type LabelCreator } from './label-routes.ts';
 import type { LabelWriter } from './label-write.ts';
 import { findRefusal } from './request-guard.ts';
 import type { RouteTable } from './route-table.ts';
@@ -23,6 +24,8 @@ export interface ApiOptions {
   /** The absolute path of the config file that lists `repos`. */
   configPath: string;
   items: ItemsCache;
+  /** Creates score labels in a repository; without it, the host has no route that creates a label. */
+  labelCreator?: LabelCreator | undefined;
   /** Writes urgency, value, and effort to an issue's labels; without it, the host keeps every score in the store. */
   labelWriter?: LabelWriter | undefined;
   /** The configured repositories (`owner/name`), whose open issues `items` reads with their recently closed ones. */
@@ -41,6 +44,7 @@ export function createApiHandler({
   runAgent = runPrompt,
   configPath,
   items,
+  labelCreator,
   labelWriter,
   repos,
   statusStrategyFor,
@@ -60,6 +64,7 @@ export function createApiHandler({
       userId,
       now,
     }),
+    ...(labelCreator && createLabelRoutes({ labelCreator, repos, store, userId })),
     ...(agent && {
       ...createAgentRoutes({
         agent,
