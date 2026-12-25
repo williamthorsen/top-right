@@ -120,7 +120,7 @@ export function buildAgentToolServer(options: AgentToolsOptions): McpServer {
     'list_repos',
     {
       description:
-        'Lists the configured repositories with their count of open items, their newest item’s date, and whether the chart shows them.',
+        'Lists the configured repositories with their count of open items, their newest item’s date, their latest update to any read item, open or closed, and whether the chart shows them.',
     },
     async () => toText(await listRepos(options)),
   );
@@ -222,8 +222,8 @@ async function listAgentItems(
 }
 
 /**
- * Returns each configured repository with its count of open items, its newest item's creation time, and whether the
- * chart shows it.
+ * Returns each configured repository with its count of open items, its newest open item's creation time, the latest
+ * update to any item read from it, and whether the chart shows it.
  */
 async function listRepos({ items, repos, shownRepos }: AgentToolsOptions): Promise<unknown[]> {
   const read = await items.get(repos);
@@ -233,7 +233,18 @@ async function listRepos({ items, repos, shownRepos }: AgentToolsOptions): Promi
       .map((item) => item.createdAt)
       .toSorted()
       .at(-1);
-    return { repo, openCount: open.length, newestCreatedAt, shown: shownRepos?.includes(repo) ?? true };
+    const latestUpdatedAt = read.items
+      .filter((item) => item.repo === repo)
+      .map((item) => item.updatedAt)
+      .toSorted()
+      .at(-1);
+    return {
+      repo,
+      openCount: open.length,
+      newestCreatedAt,
+      latestUpdatedAt,
+      shown: shownRepos?.includes(repo) ?? true,
+    };
   });
 }
 

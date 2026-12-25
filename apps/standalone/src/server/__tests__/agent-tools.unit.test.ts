@@ -26,19 +26,26 @@ const CHILD = buildItem(2, {
   createdAt: '2026-11-05T09:00:00Z',
   updatedAt: '2026-11-05T09:00:00Z',
 });
-const CLOSED = buildItem(3, { state: 'closed' });
+const CLOSED = buildItem(3, { state: 'closed', updatedAt: '2026-11-07T09:00:00Z' });
 
 describe(createAgentTools, () => {
   it('names the server as the permission policy expects', () => {
     expect(createAgentTools(buildOptions(createMemoryStore(), [], [], [])).name).toBe('topright');
   });
 
-  it('lists each configured repository with its open count and newest item, each shown without a selection', async () => {
+  it('lists each configured repository with its open count, newest item, and latest update, each shown without a selection', async () => {
     const { callTool } = await setUp();
 
+    // The closed item, created before the newest open one, is the latest update.
     await expect(callTool('list_repos')).resolves.toMatchObject({
       json: [
-        { repo: REPO, openCount: 2, newestCreatedAt: '2026-11-05T09:00:00Z', shown: true },
+        {
+          repo: REPO,
+          openCount: 2,
+          newestCreatedAt: '2026-11-05T09:00:00Z',
+          latestUpdatedAt: '2026-11-07T09:00:00Z',
+          shown: true,
+        },
         { repo: OTHER_REPO, openCount: 0, shown: true },
       ],
     });
