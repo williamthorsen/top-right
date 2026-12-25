@@ -10,13 +10,14 @@ import {
   settingsResponseSchema,
   workTypeMappingResponseSchema,
 } from '#src/shared/settings.ts';
+import { type ReposEditRequest, reposEditResponseSchema } from '#src/shared/write-requests.ts';
 
 import { AppHeader } from './AppHeader.tsx';
 import { describeRequestError, getJson, postJson } from './host-requests.ts';
 import { buildChartHref, buildSettingsHref, readUrlItem } from './page-hrefs.ts';
 import { RepositoriesSection } from './RepositoriesSection.tsx';
 
-/** The Settings page, which reads and saves the user's settings through the host and lists the repositories. */
+/** The Settings page, which reads and saves the user's settings and edits the repository list through the host. */
 export function SettingsPage(): ReactElement {
   type LoadState =
     { kind: 'error'; message: string } | { kind: 'loaded'; data: SettingsResponse } | { kind: 'loading' };
@@ -56,6 +57,23 @@ export function SettingsPage(): ReactElement {
   }
 
   const { data } = state;
+
+  /**
+   * Sends one repository edit, then reads the settings again in place, so that the forms list the edited
+   * repositories; returns the reason that either step failed.
+   */
+  async function editRepos(edit: ReposEditRequest): Promise<string | undefined> {
+    const refusal = await refuseOnFailure(() => postJson('/api/repos', edit, reposEditResponseSchema));
+    if (refusal !== undefined) return refusal;
+    try {
+      setState({ kind: 'loaded', data: await getJson('/api/settings', settingsResponseSchema) });
+      return undefined;
+    } catch (error) {
+      const reason = describeRequestError(error);
+      return `The edit was saved, but Settings did not reload: ${reason}${reason.endsWith('.') ? '' : '.'} Reload the page.`;
+    }
+  }
+
   return (
     <>
       {header}
@@ -73,7 +91,7 @@ export function SettingsPage(): ReactElement {
         scoreLabelMapping={data.scoreLabelMapping ?? undefined}
         workTypeMapping={data.workTypeMapping ?? undefined}
       >
-        <RepositoriesSection configPath={data.configPath} repos={data.repos} />
+        <RepositoriesSection configPath={data.configPath} onEdit={editRepos} repos={data.repos} />
       </Settings>
     </>
   );

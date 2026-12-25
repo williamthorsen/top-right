@@ -48,13 +48,20 @@ export function Settings({
   onSaveScoreLabelMapping,
   children,
 }: SettingsProps): ReactElement {
+  // Remount the forms that list the repositories when the list changes, because they read it only when they mount.
+  const reposKey = repos.join('\n');
   return (
     <div className="tr-root tr-settings">
       <h1>Settings</h1>
       <WorkTypeMappingForm onSave={onSaveWorkTypeMapping} saved={workTypeMapping} />
       <ScoreLabelMappingForm onSave={onSaveScoreLabelMapping} saved={scoreLabelMapping} />
-      <AbbreviationsForm abbreviations={abbreviations} onSave={onSaveAbbreviations} repos={repos} />
-      <CollectionsForm onSave={onSaveCollections} repos={repos} saved={collections} />
+      <AbbreviationsForm
+        abbreviations={abbreviations}
+        key={`abbreviations:${reposKey}`}
+        onSave={onSaveAbbreviations}
+        repos={repos}
+      />
+      <CollectionsForm key={`collections:${reposKey}`} onSave={onSaveCollections} repos={repos} saved={collections} />
       {children}
     </div>
   );

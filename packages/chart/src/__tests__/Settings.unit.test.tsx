@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, type RenderResult, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import {
   type CollectionSettings,
@@ -7,6 +7,7 @@ import {
   EMPTY_COLLECTION_SETTINGS,
   type WorkTypeMapping,
 } from '@top-right/model';
+import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Settings, type SettingsProps } from '../Settings.tsx';
@@ -433,6 +434,50 @@ describe(Settings, () => {
       expect(screen.getByRole('status')).toHaveTextContent('Saved');
     });
   });
+
+  describe('a changed repository list', () => {
+    it('lists the new repositories in the abbreviations and the collections', async () => {
+      const { rerender } = renderSettings();
+
+      rerender(buildSettings({ repos: ['w/codeassembly', 'w/hq'] }));
+
+      const abbreviations = within(getSection('Repo abbreviations'));
+      expect(abbreviations.getAllByRole('textbox')).toHaveLength(2);
+      expect(abbreviations.getByRole('textbox', { name: 'w/hq' })).toBeInTheDocument();
+      expect(abbreviations.queryByRole('textbox', { name: 'w/top-right' })).not.toBeInTheDocument();
+      await userEvent.setup().click(within(getSection('Collections')).getByRole('button', { name: 'Add collection' }));
+      const collections = within(getSection('Collections'));
+      expect(collections.getAllByRole('checkbox')).toHaveLength(2);
+      expect(collections.getByRole('checkbox', { name: 'w/hq' })).toBeInTheDocument();
+      expect(collections.queryByRole('checkbox', { name: 'w/top-right' })).not.toBeInTheDocument();
+    });
+
+    it('drops a removed repository from a collection', async () => {
+      const onSaveCollections = vi.fn<SettingsProps['onSaveCollections']>(() => Promise.resolve(undefined));
+      const saved: CollectionSettings = {
+        collections: [{ id: 'c1', name: 'Core', repos: ['w/codeassembly', 'w/top-right'] }],
+        defaultCollectionId: undefined,
+      };
+      const { rerender } = renderSettings({ collections: saved, onSaveCollections });
+
+      rerender(buildSettings({ collections: saved, onSaveCollections, repos: ['w/codeassembly'] }));
+      await userEvent.setup().click(getSaveButton());
+
+      expect(onSaveCollections).toHaveBeenCalledWith({
+        collections: [{ id: 'c1', name: 'Core', repos: ['w/codeassembly'] }],
+        defaultCollectionId: undefined,
+      });
+    });
+
+    it('keeps an unsaved draft while the list stays the same', async () => {
+      const { rerender } = renderSettings();
+
+      await userEvent.setup().type(getField('Repo abbreviations', 'w/top-right'), 'TR');
+      rerender(buildSettings({ repos: [...REPOS] }));
+
+      expect(getField('Repo abbreviations', 'w/top-right')).toHaveValue('TR');
+    });
+  });
 });
 
 // region | Helpers
@@ -463,8 +508,12 @@ function getSection(name: string): HTMLElement {
   return screen.getByRole('form', { name });
 }
 
-function renderSettings(overrides: Partial<SettingsProps> = {}): void {
-  render(
+function renderSettings(overrides: Partial<SettingsProps> = {}): RenderResult {
+  return render(buildSettings(overrides));
+}
+
+function buildSettings(overrides: Partial<SettingsProps> = {}): ReactElement {
+  return (
     <Settings
       abbreviations={{}}
       collections={EMPTY_COLLECTION_SETTINGS}
@@ -476,7 +525,7 @@ function renderSettings(overrides: Partial<SettingsProps> = {}): void {
       scoreLabelMapping={undefined}
       workTypeMapping={undefined}
       {...overrides}
-    />,
+    />
   );
 }
 // endregion | Helpers
