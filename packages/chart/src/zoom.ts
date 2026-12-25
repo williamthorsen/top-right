@@ -10,6 +10,7 @@ export const NATURAL_SCALE = 1;
 
 const MIN_STEP = 0.5;
 const MAX_STEP = 4;
+const NON_BREAKING_SPACE = '\u{A0}';
 
 /**
  * Returns the largest whole cell size, in chart units, at which the matrix and its axis margins fit an area at
@@ -25,7 +26,7 @@ export function fitCellSize(areaWidth: number, areaHeight: number, magnification
 
 /** Formats a scale as the readout shows it, such as `125 %`, with a non-breaking space. */
 export function formatScale(scale: number): string {
-  return `${Math.round(scale * 100)}\u{A0}%`;
+  return `${Math.round(scale * 100)}${NON_BREAKING_SPACE}%`;
 }
 
 /** Returns whether `scale` is at the end of the range in `direction`, where a step would not change it. */

@@ -12,6 +12,7 @@ import { WHEEL_STEP_THRESHOLD } from '../useZoom.ts';
 
 /** The chart's size in chart units at the smallest cell. */
 const FRAME = measureFrame(MIN_CELL_SIZE);
+const NON_BREAKING_SPACE = '\u{A0}';
 
 const ITEMS = [buildItem({ number: 1 })];
 const SCORES = { [`${REPO}#1`]: place(3, 3) };
@@ -22,10 +23,10 @@ describe('Chart zoom', () => {
     renderChart(ITEMS, { scores: SCORES });
 
     expectScale(1);
-    expectReadoutText('100\u{A0}%');
-    expect(getReadout()).toHaveAccessibleName('Zoom, 100\u{A0}%');
+    expectReadoutText(`100${NON_BREAKING_SPACE}%`);
+    expect(getReadout()).toHaveAccessibleName(`Zoom, 100${NON_BREAKING_SPACE}%`);
     await user.click(getReadout());
-    expect(screen.getByRole('menuitemradio', { name: '100\u{A0}%' })).toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: `100${NON_BREAKING_SPACE}%` })).toBeChecked();
     expect(screen.queryByRole('menuitemradio', { name: 'Fit' })).not.toBeInTheDocument();
   });
 
@@ -41,7 +42,7 @@ describe('Chart zoom', () => {
   it('resizes the cells with the chart area and leaves the magnification unchanged', async () => {
     const user = userEvent.setup();
     renderChart(ITEMS, { scores: SCORES });
-    await chooseFromMenu(user, '150\u{A0}%');
+    await chooseFromMenu(user, `150${NON_BREAKING_SPACE}%`);
     const scroll = getScroll();
 
     resize(scroll, { width: measureFrame(200).width * 1.5, height: measureFrame(300).height * 1.5 });
@@ -60,7 +61,7 @@ describe('Chart zoom', () => {
     renderChart(ITEMS, { scores: SCORES });
     expectCellSize(490);
 
-    await chooseFromMenu(user, '200\u{A0}%');
+    await chooseFromMenu(user, `200${NON_BREAKING_SPACE}%`);
 
     expectScale(2);
     expectCellSize(240);
@@ -73,7 +74,7 @@ describe('Chart zoom', () => {
 
     resize(getScroll(), { width: FRAME.width / 2, height: FRAME.height / 2 });
     expectCellSize(MIN_CELL_SIZE);
-    await chooseFromMenu(user, '300\u{A0}%');
+    await chooseFromMenu(user, `300${NON_BREAKING_SPACE}%`);
     expectCellSize(MIN_CELL_SIZE);
     expect(readRenderedWidth()).toBe(FRAME.width * 3);
   });
@@ -201,8 +202,8 @@ describe('Chart zoom', () => {
 
     await user.click(zoomIn);
     expectScale(1.25);
-    expectReadoutText('125\u{A0}%');
-    expect(getReadout()).toHaveAccessibleName('Zoom, 125\u{A0}%');
+    expectReadoutText(`125${NON_BREAKING_SPACE}%`);
+    expect(getReadout()).toHaveAccessibleName(`Zoom, 125${NON_BREAKING_SPACE}%`);
     for (const _ of [1.5, 2, 3, 4]) await user.click(zoomIn);
     expectScale(4);
     expect(zoomIn).toBeDisabled();
@@ -217,12 +218,12 @@ describe('Chart zoom', () => {
     renderChart(ITEMS, { scores: SCORES });
 
     await user.click(getReadout());
-    await user.click(screen.getByRole('menuitemradio', { name: '200\u{A0}%' }));
+    await user.click(screen.getByRole('menuitemradio', { name: `200${NON_BREAKING_SPACE}%` }));
     expectScale(2);
 
     await user.click(getReadout());
-    expect(screen.getByRole('menuitemradio', { name: '200\u{A0}%' })).toBeChecked();
-    expect(screen.getByRole('menuitemradio', { name: '100\u{A0}%' })).not.toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: `200${NON_BREAKING_SPACE}%` })).toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: `100${NON_BREAKING_SPACE}%` })).not.toBeChecked();
   });
 
   it('keeps the centre of the visible area in place when a key steps', async () => {
