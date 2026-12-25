@@ -172,6 +172,77 @@ describe('the agent in the app', () => {
     expect(within(urgency).getByRole('radio', { name: 'Critical' })).toBeChecked();
   });
 
+  it('creates the labels that a refused item lacks and re-applies that item alone', async () => {
+    const user = userEvent.setup();
+    const missing = ['urgency:critical', 'value:must-have'];
+    let batches = 0;
+    stubFetch((path) => {
+      if (path === '/api/agent/run') return Promise.resolve(streamEvents(COMMANDED_RUN));
+      if (path === '/api/labels') return Promise.resolve(Response.json({ repo: REPO, created: missing }));
+      if (path === '/api/scores/batch') {
+        const outcome =
+          batches++ === 0
+            ? {
+                kind: 'refused',
+                itemKey: ITEM_KEY,
+                error: `${REPO} has no label "urgency:critical", "value:must-have"`,
+                missingLabels: { repo: REPO, labels: missing },
+              }
+            : { kind: 'written', itemKey: ITEM_KEY, scores: {}, labels: ['feature', 'urgency:critical'] };
+        return Promise.resolve(Response.json({ outcomes: [outcome] }));
+      }
+      return Promise.resolve(Response.json(WITH_AGENT));
+    });
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+    await user.click(screen.getByRole('button', { name: 'Suggest urgency changes' }));
+    await user.click(await screen.findByRole('button', { name: 'Apply changes' }));
+    expect(await screen.findByText(/^Applied to 0 of 1 item/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Create labels and retry' }));
+
+    expect(await screen.findByText(/^Applied to 1 of 1 item/)).toBeInTheDocument();
+    expect(readPostedBody('/api/labels')).toStrictEqual({ repo: REPO, labels: missing });
+    expect(readLastPostedBody('/api/scores/batch')).toStrictEqual({
+      entries: [{ itemKey: ITEM_KEY, scores: { urgency: 'critical' } }],
+    });
+    expect(screen.queryByRole('button', { name: 'Create labels and retry' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Not applied/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the control and says so when the labels are not created', async () => {
+    const user = userEvent.setup();
+    stubFetch((path) => {
+      if (path === '/api/agent/run') return Promise.resolve(streamEvents(COMMANDED_RUN));
+      if (path === '/api/labels') return Promise.resolve(Response.json({ error: 'GitHub is down' }, { status: 502 }));
+      if (path === '/api/scores/batch') {
+        return Promise.resolve(
+          Response.json({
+            outcomes: [
+              {
+                kind: 'refused',
+                itemKey: ITEM_KEY,
+                error: `${REPO} has no label "urgency:critical"`,
+                missingLabels: { repo: REPO, labels: ['urgency:critical'] },
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(Response.json(WITH_AGENT));
+    });
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+    await user.click(screen.getByRole('button', { name: 'Suggest urgency changes' }));
+    await user.click(await screen.findByRole('button', { name: 'Apply changes' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Create labels and retry' }));
+
+    expect(await screen.findByText('Labels not created: GitHub is down. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create labels and retry' })).toBeEnabled();
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => input === '/api/scores/batch')).toHaveLength(1);
+  });
+
   it('reports a batch that the host refuses and keeps offering Apply', async () => {
     const user = userEvent.setup();
     stubFetch((path) => {

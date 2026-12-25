@@ -1,28 +1,24 @@
-import { type ReactElement, useState } from 'react';
+import type { ReactElement } from 'react';
 
-import type { LabelRepair } from './request-failure.ts';
+import type { MissingLabels } from '#src/shared/write-requests.ts';
 
-/** Returns the consequence of a label repair, which the helper line beside its button states. */
-export function describeLabelRepair(repair: LabelRepair): string {
-  return `Creates the labels in ${repair.missingLabels.repo} at GitHub.`;
+/** Returns the consequence of creating `missingLabels`, which the helper line beside the button states. */
+export function describeLabelRepair({ repo }: MissingLabels): string {
+  return `Creates the labels in ${repo} at GitHub.`;
 }
 
-/** The button that creates the labels that a refused write lacks and repeats the write, disabled while it runs. */
-export function LabelRepairButton({ describedBy, repair }: { describedBy: string; repair: LabelRepair }): ReactElement {
-  // A new repair, such as the one that a failed creation leaves, starts enabled.
-  const [running, setRunning] = useState<LabelRepair>();
-  const isRunning = running === repair;
+/** The button that creates the labels that a refused write lacks and repeats the write, disabled while that runs. */
+export function LabelRepairButton({
+  describedBy,
+  isRunning,
+  onRun,
+}: {
+  describedBy: string;
+  isRunning: boolean;
+  onRun: () => void;
+}): ReactElement {
   return (
-    <button
-      aria-describedby={describedBy}
-      className="host-button"
-      disabled={isRunning}
-      onClick={() => {
-        setRunning(repair);
-        void repair.run().finally(() => setRunning((current) => (current === repair ? undefined : current)));
-      }}
-      type="button"
-    >
+    <button aria-describedby={describedBy} className="host-button" disabled={isRunning} onClick={onRun} type="button">
       Create labels and retry
     </button>
   );

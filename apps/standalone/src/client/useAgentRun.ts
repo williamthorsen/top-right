@@ -7,9 +7,10 @@ import {
   agentEventSchema,
   type AgentOutcome,
 } from '#src/shared/agent-events.ts';
-import { type BatchScoresResponse, batchScoresResponseSchema } from '#src/shared/write-requests.ts';
+import { type BatchScoresResponse, batchScoresResponseSchema, type MissingLabels } from '#src/shared/write-requests.ts';
 
 import { describeRequestError, HostResponseError, postJson, postStream } from './host-requests.ts';
+import { createMissingLabels } from './missing-labels.ts';
 
 const EMPTY_SCOPE: RepoScope = { collectionIds: new Set(), repos: new Set() };
 
@@ -33,6 +34,10 @@ export interface AgentBatch {
   outcomes: BatchOutcome[];
   /** Why the last attempt to apply the batch failed. */
   failure: string | undefined;
+  /** The items whose labels the page is creating before it re-applies them. */
+  reapplying: string[];
+  /** Why the last re-apply of an item failed, by item key. */
+  reapplyFailures: Record<string, string>;
 }
 
 /** What the host wrote for an item: its resulting scores, its labels, or both. */
@@ -99,6 +104,8 @@ export interface AgentConversation {
   cancel: () => void;
   discard: (runId: number) => void;
   apply: (runId: number, batchId: number) => void;
+  /** Creates the labels that an applied batch's item lacked, then re-applies that item alone. */
+  reapply: (runId: number, batchId: number, itemKey: string) => void;
   /** Restores the selection from before the run, while the run's selection is still the chart's. */
   undoFilter: (runId: number) => void;
   /** Returns whether the run's selection is still the chart's, which Undo requires. */
@@ -248,6 +255,41 @@ export function useAgentRun(
     [onItemWritten, runs, updateBatch],
   );
 
+  const reapply = useCallback(
+    (runId: number, batchId: number, itemKey: string) => {
+      const entry = runs.find((run) => run.id === runId)?.batches.find((candidate) => candidate.batch.id === batchId);
+      const outcome = entry?.outcomes.find((candidate) => candidate.itemKey === itemKey);
+      const request = entry?.batch.entries.find((candidate) => candidate.itemKey === itemKey);
+      if (!entry || !request || outcome?.kind !== 'refused' || entry.reapplying.includes(itemKey)) return;
+      const { missingLabels } = outcome;
+      if (missingLabels === undefined) return;
+      updateBatch(runId, batchId, (current) => ({ ...current, reapplying: [...current.reapplying, itemKey] }));
+      void (async () => {
+        const result = await reapplyItem(request, missingLabels);
+        if (result.kind === 'outcome') {
+          const next = result.outcome;
+          onItemWritten(itemKey, { ...(next.kind === 'written' && { scores: next.scores }), labels: next.labels });
+        }
+        updateBatch(runId, batchId, (current) => {
+          const { [itemKey]: _, ...failures } = current.reapplyFailures;
+          return {
+            ...current,
+            reapplying: current.reapplying.filter((key) => key !== itemKey),
+            ...(result.kind === 'outcome'
+              ? {
+                  outcomes: current.outcomes.map((candidate) =>
+                    candidate.itemKey === itemKey ? result.outcome : candidate,
+                  ),
+                  reapplyFailures: failures,
+                }
+              : { reapplyFailures: { ...failures, [itemKey]: result.failure } }),
+          };
+        });
+      })();
+    },
+    [onItemWritten, runs, updateBatch],
+  );
+
   const undoFilter = useCallback(
     (runId: number) => {
       const filter = runs.find((run) => run.id === runId)?.filter;
@@ -263,7 +305,7 @@ export function useAgentRun(
     [filterBinding?.scope],
   );
 
-  return { runs, isRunning, start, cancel, discard, apply, undoFilter, isFilterCurrent };
+  return { runs, isRunning, start, cancel, discard, apply, reapply, undoFilter, isFilterCurrent };
 }
 
 // region | Helpers
@@ -290,6 +332,8 @@ function applyEvent(run: AgentRun, event: AgentEvent): AgentRun {
             seconds: undefined,
             outcomes: [],
             failure: undefined,
+            reapplying: [],
+            reapplyFailures: {},
           },
         ],
       };
@@ -350,6 +394,29 @@ function listShownRepos(binding: RepoFilterBinding | undefined): string[] | unde
   if (binding?.scope === undefined) return undefined;
   const shown = resolveShownRepos(binding.scope, binding.collections);
   return shown && [...shown];
+}
+
+/**
+ * Creates the labels that a batch item lacked, then re-applies the item alone, and resolves to its new outcome, or to
+ * why creating the labels or re-applying the item failed.
+ */
+async function reapplyItem(
+  request: CommandedBatch['entries'][number],
+  missingLabels: MissingLabels,
+): Promise<{ kind: 'failed'; failure: string } | { kind: 'outcome'; outcome: BatchOutcome }> {
+  try {
+    await createMissingLabels(missingLabels);
+  } catch (error) {
+    return { kind: 'failed', failure: `Labels not created: ${describeRequestError(error)}. Try again.` };
+  }
+  try {
+    const { outcomes } = await postJson('/api/scores/batch', { entries: [request] }, batchScoresResponseSchema);
+    const [outcome] = outcomes;
+    if (outcome === undefined) throw new Error('the host answered without an outcome');
+    return { kind: 'outcome', outcome };
+  } catch (error) {
+    return { kind: 'failed', failure: `Not re-applied: ${describeRequestError(error)}. Try again.` };
+  }
 }
 
 /**

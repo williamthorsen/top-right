@@ -13,6 +13,13 @@ setUpAppEnvironment();
 
 const ITEM_KEY = 'w/top-right#12';
 
+const MISSING_LABELS_OUTCOME = {
+  kind: 'refused' as const,
+  itemKey: ITEM_KEY,
+  error: 'w/r has no label "urgency:critical", "value:must-have"',
+  missingLabels: { repo: 'w/r', labels: ['urgency:critical', 'value:must-have'] },
+};
+
 describe(AgentPanel, () => {
   it('shows one line while the conversation is empty, and starts a run from a starter', async () => {
     const user = userEvent.setup();
@@ -136,10 +143,49 @@ describe(AgentPanel, () => {
     ]);
 
     expect(screen.getByRole('status')).toHaveTextContent('Applied to 0 of 1 item in 2 s');
-    expect(screen.getByRole('button', { name: /T12 Score items/ })).toHaveTextContent(
-      'Not applied: label urgency:critical does not exist',
-    );
+    expect(screen.getByText('Not applied: label urgency:critical does not exist')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Apply changes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create labels and retry' })).not.toBeInTheDocument();
+  });
+
+  it('offers to create the labels that a refused item lacks, and re-applies that item', async () => {
+    const user = userEvent.setup();
+    const { conversation } = renderPanel([
+      buildRun({
+        outcome: 'proposed',
+        batches: [buildBatch({ state: 'applied', outcomes: [MISSING_LABELS_OUTCOME] })],
+      }),
+    ]);
+
+    expect(screen.getByText('Not applied: w/r has no label "urgency:critical", "value:must-have"')).toBeInTheDocument();
+    const repair = screen.getByRole('button', { name: 'Create labels and retry' });
+    expect(repair).toHaveAccessibleDescription('Creates the labels in w/r at GitHub.');
+
+    await user.click(repair);
+
+    expect(conversation.reapply).toHaveBeenCalledWith(1, 1, ITEM_KEY);
+  });
+
+  it('disables the control while the item is re-applied, and shows why a re-apply failed', () => {
+    renderPanel([
+      buildRun({
+        outcome: 'proposed',
+        batches: [
+          buildBatch({ state: 'applied', outcomes: [MISSING_LABELS_OUTCOME], reapplying: [ITEM_KEY] }),
+          buildBatch({
+            batch: { ...buildBatch().batch, id: 2 },
+            state: 'applied',
+            outcomes: [MISSING_LABELS_OUTCOME],
+            reapplyFailures: { [ITEM_KEY]: 'Labels not created: GitHub is down. Try again.' },
+          }),
+        ],
+      }),
+    ]);
+
+    const [running, failed] = screen.getAllByRole('button', { name: 'Create labels and retry' });
+    expect(running).toBeDisabled();
+    expect(failed).toBeEnabled();
+    expect(screen.getByText('Labels not created: GitHub is down. Try again.')).toBeInTheDocument();
   });
 
   it('keeps Apply after a failed attempt, with the failure', () => {
@@ -215,6 +261,8 @@ function buildBatch(overrides: Partial<AgentBatch> = {}): AgentBatch {
     seconds: undefined,
     outcomes: [],
     failure: undefined,
+    reapplying: [],
+    reapplyFailures: {},
     ...overrides,
   };
 }
@@ -261,6 +309,7 @@ function renderPanel(runs: AgentRun[], { isRunning = false, isFilterCurrent = tr
     cancel: vi.fn<AgentConversation['cancel']>(),
     discard: vi.fn<AgentConversation['discard']>(),
     apply: vi.fn<AgentConversation['apply']>(),
+    reapply: vi.fn<AgentConversation['reapply']>(),
     undoFilter: vi.fn<AgentConversation['undoFilter']>(),
     isFilterCurrent: () => isFilterCurrent,
   };

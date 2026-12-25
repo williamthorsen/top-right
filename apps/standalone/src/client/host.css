@@ -426,3 +426,11 @@ body {
     border-top: 1px solid color-mix(in srgb, CanvasText 25%, Canvas);
   }
 }
+
+/* A refused batch item's reason and its control sit under the item's row. */
+.host-agent-refusal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 8px 0;
+}
