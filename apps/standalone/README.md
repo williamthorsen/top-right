@@ -28,7 +28,7 @@ Open <http://localhost:4310/>. Set `PORT` to serve on another port. The host rea
 }
 ```
 
-The host reads the file when it starts, so a change to it takes effect at the next start. The Settings page lists the repositories and the path of the file that the host read.
+The Settings page lists the repositories and the path of the file, and adds and removes repositories: The host writes the file and applies the edit without a restart. A change made to the file by hand takes effect at the next start.
 
 `closedWindowDays` sets how many days back from each read the host reads closed issues, by the date each was closed. It defaults to 30, and 0 reads none. The chart hides closed items until the Done filter is on, and draws one at the end of a shown edge as a done circle, which reveals the item when activated.
 
