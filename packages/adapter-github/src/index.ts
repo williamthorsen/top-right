@@ -1,3 +1,4 @@
+export { createLabels } from './create-labels.ts';
 export {
   fetchIssues,
   fetchIssuesOfRepos,
