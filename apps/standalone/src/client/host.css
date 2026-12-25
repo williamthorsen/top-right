@@ -156,8 +156,30 @@ body {
 
 /* -- Settings: the host's own sections -- */
 .host-repo-list {
+  display: grid;
+  gap: 4px;
   margin: 0;
-  padding-left: 20px;
+  padding: 0;
+  list-style: none;
+}
+.host-repo-list > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.host-repo-list > li > span {
+  min-width: min(14em, 50%);
+}
+.host-repo-add {
+  display: grid;
+  gap: 8px;
+}
+.host-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--tr-danger);
 }
 
 /* -- Agent: the header's toggle, and the panel docked at the page's right edge -- */

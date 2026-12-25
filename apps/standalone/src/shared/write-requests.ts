@@ -74,13 +74,14 @@ export const createLabelsRequestSchema = z.object({
 /** The body of a successful `POST /api/labels`: the labels that the host created, without those that existed. */
 export const createLabelsResponseSchema = z.object({ repo: z.string(), created: z.array(z.string()) });
 
-/** The body of `POST /api/items/read` or `POST /api/items/refresh`: the repositories whose issues to return. */
-export const repoReadsRequestSchema = z.object({ repos: z.array(z.string().min(1)) });
-
-const repoNameSchema = z
+/** A repository's `owner/name`, trimmed. */
+export const repoNameSchema = z
   .string()
   .trim()
   .regex(/^[\w.-]+\/[\w.-]+$/, 'expected owner/name');
+
+/** The body of `POST /api/items/read` or `POST /api/items/refresh`: the repositories whose issues to return. */
+export const repoReadsRequestSchema = z.object({ repos: z.array(z.string().min(1)) });
 
 /** The body of `POST /api/repos`: one repository to add to the config file's list, or one to remove from it. */
 export const reposEditRequestSchema = z.union([
@@ -140,6 +141,7 @@ export const statusResponseSchema = statusPatchSchema.extend({
 export type BatchScoresResponse = z.infer<typeof batchScoresResponseSchema>;
 export type ClearRequest = z.infer<typeof clearRequestSchema>;
 export type KeepRequest = z.infer<typeof keepRequestSchema>;
+export type ReposEditRequest = z.infer<typeof reposEditRequestSchema>;
 export type ScoresRequest = z.infer<typeof scoresRequestSchema>;
 export type StatusRequest = z.infer<typeof statusRequestSchema>;
 

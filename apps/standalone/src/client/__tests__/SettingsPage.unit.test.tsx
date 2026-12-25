@@ -64,7 +64,7 @@ describe(SettingsPage, () => {
     expect(screen.getByRole('link', { name: 'Top Right' })).toHaveAttribute('href', '/?item=w%2Ftop-right%2312');
   });
 
-  it('lists the repositories and says that they are edited in the config file that the host read', async () => {
+  it('lists the repositories and names the config file that their edits are written to', async () => {
     void stubFetch(() => Promise.resolve(Response.json(SETTINGS)));
 
     render(<SettingsPage />);
@@ -73,9 +73,122 @@ describe(SettingsPage, () => {
     expect(
       within(section)
         .getAllByRole('listitem')
-        .map((item) => item.textContent),
+        .map((item) => item.firstChild?.textContent),
     ).toStrictEqual(SETTINGS.repos);
-    expect(section).toHaveTextContent(`Edit repos in ${SETTINGS.configPath}, then restart the host.`);
+    expect(section).toHaveTextContent(`Edits are written to ${SETTINGS.configPath}.`);
+    expect(section).not.toHaveTextContent('restart');
+  });
+
+  describe('repository edits', () => {
+    it('adds a repository and lists it in the section and the repo-dependent forms', async () => {
+      const edited = { ...SETTINGS, repos: [...SETTINGS.repos, 'w/hq'] };
+      const fetch = stubRepoEdits(() => Response.json({ repos: edited.repos }), edited);
+      render(<SettingsPage />);
+      const section = await screen.findByRole('region', { name: 'Repositories' });
+
+      const user = userEvent.setup();
+      await user.click(within(section).getByRole('button', { name: 'Add repository' }));
+      expect(within(section).getByRole('textbox', { name: 'Repository' })).toHaveFocus();
+      await user.type(within(section).getByRole('textbox', { name: 'Repository' }), ' w/hq ');
+      await user.click(within(section).getByRole('button', { name: 'Add' }));
+
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/repos',
+        expect.objectContaining({ body: JSON.stringify({ add: 'w/hq' }) }),
+      );
+      expect(await within(section).findByRole('button', { name: 'Remove w/hq' })).toBeInTheDocument();
+      expect(within(section).queryByRole('textbox', { name: 'Repository' })).not.toBeInTheDocument();
+      expect(within(section).getByRole('button', { name: 'Add repository' })).toHaveFocus();
+      const abbreviations = screen.getByRole('form', { name: 'Repo abbreviations' });
+      expect(within(abbreviations).getByRole('textbox', { name: 'w/hq' })).toBeInTheDocument();
+    });
+
+    it('removes a repository and moves focus to the next row', async () => {
+      const edited = { ...SETTINGS, repos: ['w/top-right'] };
+      const fetch = stubRepoEdits(() => Response.json({ repos: edited.repos }), edited);
+      render(<SettingsPage />);
+      const section = await screen.findByRole('region', { name: 'Repositories' });
+
+      await userEvent.setup().click(within(section).getByRole('button', { name: 'Remove w/codeassembly' }));
+
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/repos',
+        expect.objectContaining({ body: JSON.stringify({ remove: 'w/codeassembly' }) }),
+      );
+      expect(await within(section).findByRole('button', { name: 'Remove w/top-right' })).toHaveFocus();
+      expect(within(section).queryByRole('button', { name: 'Remove w/codeassembly' })).not.toBeInTheDocument();
+    });
+
+    it('explains the cost of Remove on every Remove button', async () => {
+      void stubFetch(() => Promise.resolve(Response.json(SETTINGS)));
+      render(<SettingsPage />);
+      const section = await screen.findByRole('region', { name: 'Repositories' });
+
+      const removeButtons = within(section).getAllByRole('button', { name: /^Remove / });
+      for (const button of removeButtons) {
+        expect(button).toHaveAccessibleDescription(
+          "Remove deletes the repository's entry from the config file, its project link included.",
+        );
+      }
+    });
+
+    it("shows the host's refusal in the section and keeps the list and the typed value", async () => {
+      void stubRepoEdits(
+        () => Response.json({ error: 'w/codeassembly is already listed.' }, { status: 400 }),
+        SETTINGS,
+      );
+      render(<SettingsPage />);
+      const section = await screen.findByRole('region', { name: 'Repositories' });
+
+      const user = userEvent.setup();
+      await user.click(within(section).getByRole('button', { name: 'Add repository' }));
+      await user.type(within(section).getByRole('textbox', { name: 'Repository' }), 'w/codeassembly');
+      await user.click(within(section).getByRole('button', { name: 'Add' }));
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Not saved: w/codeassembly is already listed.',
+      );
+      expect(within(section).getByRole('textbox', { name: 'Repository' })).toHaveValue('w/codeassembly');
+      expect(within(section).getByRole('textbox', { name: 'Repository' })).toHaveFocus();
+      expect(within(section).getAllByRole('listitem')).toHaveLength(SETTINGS.repos.length);
+    });
+
+    it('reports a malformed name at the field without sending a request', async () => {
+      const fetch = stubFetch(() => Promise.resolve(Response.json(SETTINGS)));
+      render(<SettingsPage />);
+      const section = await screen.findByRole('region', { name: 'Repositories' });
+
+      const user = userEvent.setup();
+      await user.click(within(section).getByRole('button', { name: 'Add repository' }));
+      const field = within(section).getByRole('textbox', { name: 'Repository' });
+      await user.type(field, 'not-a-repo');
+      await user.click(within(section).getByRole('button', { name: 'Add' }));
+
+      expect(field).toBeInvalid();
+      expect(field).toHaveAccessibleDescription('owner/name Enter the repository as owner/name.');
+      expect(fetch).not.toHaveBeenCalledWith('/api/repos', expect.anything());
+      await user.type(field, 'x');
+      expect(field).toBeValid();
+    });
+
+    it('says that the edit was saved when Settings fails to reload after it', async () => {
+      let settingsReads = 0;
+      void stubFetch((path) => {
+        if (path === '/api/repos') return Promise.resolve(Response.json({ repos: ['w/top-right'] }));
+        settingsReads += 1;
+        return Promise.resolve(
+          settingsReads === 1 ? Response.json(SETTINGS) : Response.json({ error: 'disk full' }, { status: 500 }),
+        );
+      });
+      render(<SettingsPage />);
+      const section = await screen.findByRole('region', { name: 'Repositories' });
+
+      await userEvent.setup().click(within(section).getByRole('button', { name: 'Remove w/codeassembly' }));
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'The edit was saved, but Settings did not reload: disk full. Reload the page.',
+      );
+    });
   });
 
   it('posts a saved section and shows the refusal that the host returns', async () => {
@@ -147,6 +260,18 @@ describe(SettingsPage, () => {
 });
 
 // region | Helpers
+/** Stubs the host so that `/api/repos` answers with `answer` and every later settings read with `edited`. */
+function stubRepoEdits(answer: () => Response, edited: SettingsResponse) {
+  let hasEdited = false;
+  return stubFetch((path) => {
+    if (path === '/api/repos') {
+      hasEdited = true;
+      return Promise.resolve(answer());
+    }
+    return Promise.resolve(Response.json(hasEdited ? edited : SETTINGS));
+  });
+}
+
 function stubFetch(respond: (path: string) => Promise<Response>) {
   const fetch = vi.fn((input: string, _init?: RequestInit) => respond(input));
   vi.stubGlobal('fetch', fetch);
