@@ -15,7 +15,7 @@ export type LabelCreator = (repo: string, labels: readonly string[]) => Promise<
 export interface LabelRoutesOptions {
   labelCreator: LabelCreator;
   /** The configured repositories (`owner/name`), the only ones in which the route creates a label. */
-  repos: readonly string[];
+  repos: () => readonly string[];
   store: Store;
   /** The user whose score-label mapping decides which labels the route creates. */
   userId: string;
@@ -32,7 +32,7 @@ export function createLabelRoutes({ labelCreator, repos, store, userId }: LabelR
       handle: async (request, response) => {
         const body = await readRequest(request, response, createLabelsRequestSchema);
         if (!body) return;
-        if (!repos.includes(body.repo)) {
+        if (!repos().includes(body.repo)) {
           sendJson(response, 400, { error: `${body.repo} is not a configured repository.` });
           return;
         }

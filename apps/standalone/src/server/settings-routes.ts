@@ -35,8 +35,8 @@ export const WORK_TYPE_MAPPING_PATH = '/api/work-type-mapping';
 export interface SettingsRoutesOptions {
   /** The absolute path of the config file that lists `repos`. */
   configPath: string;
-  /** The configured repositories (`owner/name`). */
-  repos: readonly string[];
+  /** Returns the configured repositories (`owner/name`). */
+  repos: () => readonly string[];
   store: Store;
   /** The user whose settings the routes read and write. */
   userId: string;
@@ -44,8 +44,6 @@ export interface SettingsRoutesOptions {
 
 /** Returns the routes that read and write the user's settings. */
 export function createSettingsRoutes({ configPath, repos, store, userId }: SettingsRoutesOptions): RouteTable {
-  const configuredRepos = new Set(repos);
-
   return {
     [ABBREVIATIONS_PATH]: {
       method: 'POST',
@@ -56,6 +54,7 @@ export function createSettingsRoutes({ configPath, repos, store, userId }: Setti
           repo,
           value.trim(),
         ]);
+        const configuredRepos = new Set(repos());
         const unknownRepo = entries.find(([repo]) => !configuredRepos.has(repo));
         if (unknownRepo) {
           sendJson(response, 400, { error: `${unknownRepo[0]} is not a configured repository. Reload Settings.` });
@@ -71,7 +70,7 @@ export function createSettingsRoutes({ configPath, repos, store, userId }: Setti
           ...Object.entries(stored).filter(([repo]) => !configuredRepos.has(repo)),
           ...entries.filter(([, value]) => value !== ''),
         ]);
-        const [clash] = findAbbreviationClashes(resolveAbbreviations(repos, next));
+        const [clash] = findAbbreviationClashes(resolveAbbreviations([...configuredRepos], next));
         if (clash) {
           sendJson(response, 400, { error: describeAbbreviationClash(clash) });
           return;
@@ -89,7 +88,7 @@ export function createSettingsRoutes({ configPath, repos, store, userId }: Setti
           collections: body.collections.map((collection) => ({ ...collection, name: collection.name.trim() })),
           defaultCollectionId: body.defaultCollectionId ?? undefined,
         };
-        const problem = findCollectionProblem(settings, repos);
+        const problem = findCollectionProblem(settings, repos());
         if (problem !== undefined) {
           sendJson(response, 400, { error: problem });
           return;
@@ -117,13 +116,14 @@ export function createSettingsRoutes({ configPath, repos, store, userId }: Setti
       method: 'GET',
       handle: async (_request, response) => {
         const state = await store.readUserState(userId);
+        const configuredRepos = repos();
         const body: SettingsResponse = {
-          repos: [...repos],
+          repos: [...configuredRepos],
           configPath,
           abbreviations: state.abbreviations,
           workTypeMapping: state.workTypeMapping ?? null,
           scoreLabelMapping: state.scoreLabelMapping ?? null,
-          ...describeCollections(state.collections, configuredRepos),
+          ...describeCollections(state.collections, new Set(configuredRepos)),
         };
         sendJson(response, 200, body);
       },

@@ -25,19 +25,21 @@ try {
 async function startHost(): Promise<void> {
   const { agent, configPath, databasePath, hostConfig, labelCreator, labelWriter, loadRepo, store, userId } =
     await openHostContext();
-  const repos = hostConfig.repos();
 
   const vite = await createViteServer({ configFile: VITE_CONFIG_PATH, server: { middlewareMode: true } });
   const items = createItemsCache({ loadRepo });
   // Start the first read now, so that the first load waits only for what remains of it.
-  void startFirstRead(items, resolveFirstLoadRepos((await store.readUserState(userId)).collections, repos));
+  void startFirstRead(
+    items,
+    resolveFirstLoadRepos((await store.readUserState(userId)).collections, hostConfig.repos()),
+  );
   const handleApi = createApiHandler({
     agent,
     configPath,
     items,
     labelCreator,
     labelWriter,
-    repos,
+    repos: hostConfig.repos,
     statusStrategyFor: hostConfig.statusStrategyFor,
     store,
     userId,
@@ -49,7 +51,7 @@ async function startHost(): Promise<void> {
     'localhost',
     () => {
       console.info(
-        `top-right: serving ${repos.length} repositories at http://localhost:${port}/, with scores in ${databasePath}`,
+        `top-right: serving ${hostConfig.repos().length} repositories at http://localhost:${port}/, with scores in ${databasePath}`,
       );
     },
   );

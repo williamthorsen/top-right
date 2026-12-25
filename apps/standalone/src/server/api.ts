@@ -28,8 +28,11 @@ export interface ApiOptions {
   labelCreator?: LabelCreator | undefined;
   /** Writes urgency, value, and effort to an issue's labels; without it, the host keeps every score in the store. */
   labelWriter?: LabelWriter | undefined;
-  /** The configured repositories (`owner/name`), whose open issues `items` reads with their recently closed ones. */
-  repos: readonly string[];
+  /**
+   * Returns the configured repositories (`owner/name`), whose open issues `items` reads with their recently closed ones;
+   * an edit of the config file changes them while the host runs.
+   */
+  repos: () => readonly string[];
   /** Returns how a repository tracks In progress; without one, the host keeps an item's status as an override. */
   statusStrategyFor?: ((repo: string) => StatusStrategy | undefined) | undefined;
   store: Store;
