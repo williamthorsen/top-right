@@ -51,6 +51,11 @@ export async function clearAuthorScores(
   return saveAfterLabelWrite(items, itemKey, result.labels, () => store.clearScores(userId, itemKey, fields));
 }
 
+/** Returns the urgency, value, and effort of `scores` as the levels that a label write sets. */
+export function readLevels(scores: ItemScores): LabelLevels {
+  return { urgency: scores.urgency?.score, value: scores.value?.score, effort: scores.effort?.score };
+}
+
 /**
  * Writes an author's change and returns the HTTP answer. Where the host writes labels, the urgency, value, and effort
  * that `apply` gives the item go to its labels first, so that a refused label write leaves the store untouched; the
@@ -86,11 +91,6 @@ const LABELLED_FIELDS: readonly ScoreField[] = ['urgency', 'value', 'effort'];
 /** The outcome of writing an item's levels to its labels. */
 type LabelWriteResult =
   { kind: 'none' } | { kind: 'refused'; status: 400 | 502; error: string } | { kind: 'written'; labels: string[] };
-
-/** Returns the urgency, value, and effort of `scores` as the levels that a label write sets. */
-function readLevels(scores: ItemScores): LabelLevels {
-  return { urgency: scores.urgency?.score, value: scores.value?.score, effort: scores.effort?.score };
-}
 
 /**
  * Patches the cached item with the labels that a label write left, then runs `save` and answers with the item's

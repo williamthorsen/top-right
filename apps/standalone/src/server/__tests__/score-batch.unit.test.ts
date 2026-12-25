@@ -1,9 +1,15 @@
-import { DEFAULT_SCORE_LABEL_MAPPING, type ItemScores, type ResolvedItemScores } from '@top-right/model';
+import { DEFAULT_SCORE_LABEL_MAPPING, type ItemScores, type ResolvedItemScores, type WorkItem } from '@top-right/model';
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryStore } from '#src/test-utils/memory-store.ts';
 
-import { omitHeldScores, parseScoreBatch, planScoreChanges, writeScoreBatch } from '../score-batch.ts';
+import {
+  omitHeldScores,
+  parseScoreBatch,
+  planCommandedBatch,
+  planScoreChanges,
+  writeScoreBatch,
+} from '../score-batch.ts';
 
 const OPEN = new Set(['o/r#1', 'o/r#2']);
 const AT = '2026-11-08T09:00:00.000Z';
@@ -127,6 +133,93 @@ describe(omitHeldScores, () => {
   });
 });
 
+describe(planCommandedBatch, () => {
+  const USER = 'github:author';
+
+  it('drops a level that the author holds through a label or a score, and reports each change from it', async () => {
+    const store = createMemoryStore({ scores: { 'o/r#2': { value: { score: 'must-have', by: 'author', at: AT } } } });
+    const items = [buildItem(1, ['urgency:low']), buildItem(2)];
+
+    const plan = await planCommandedBatch(
+      store,
+      USER,
+      items,
+      [
+        { itemKey: 'o/r#1', scores: { urgency: 'low', value: 'nice-to-have' } },
+        { itemKey: 'o/r#2', scores: { value: 'must-have' } },
+      ],
+      { hasLabelWriter: false },
+    );
+
+    expect(plan).toStrictEqual({
+      kind: 'valid',
+      entries: [{ itemKey: 'o/r#1', scores: { value: 'nice-to-have' } }],
+      changes: [{ itemKey: 'o/r#1', field: 'value', from: undefined, to: 'nice-to-have' }],
+    });
+  });
+
+  it('keeps a level that only an agent’s pending score holds, reporting the change from the author’s level', async () => {
+    const store = createMemoryStore({
+      scores: { 'o/r#1': { urgency: { score: 'high', by: 'agent', at: AT, previous: 'low' } } },
+    });
+
+    const plan = await planCommandedBatch(
+      store,
+      USER,
+      [buildItem(1)],
+      [{ itemKey: 'o/r#1', scores: { urgency: 'high' } }],
+      { hasLabelWriter: false },
+    );
+
+    expect(plan).toMatchObject({
+      kind: 'valid',
+      changes: [{ itemKey: 'o/r#1', field: 'urgency', from: 'low', to: 'high' }],
+    });
+  });
+
+  it('states the labels that the write adds and removes on a host that writes labels', async () => {
+    const plan = await planCommandedBatch(
+      createMemoryStore(),
+      USER,
+      [buildItem(1, ['urgency:low', 'bug'])],
+      [{ itemKey: 'o/r#1', scores: { urgency: 'critical' } }],
+      { hasLabelWriter: true },
+    );
+
+    expect(plan).toMatchObject({
+      kind: 'valid',
+      entries: [
+        {
+          itemKey: 'o/r#1',
+          scores: { urgency: 'critical' },
+          labels: { add: ['urgency:critical'], remove: ['urgency:low'] },
+        },
+      ],
+    });
+  });
+
+  it('refuses the whole batch when an entry names an item that is not open, and writes nothing', async () => {
+    const store = createMemoryStore();
+
+    const plan = await planCommandedBatch(
+      store,
+      USER,
+      [buildItem(1)],
+      [
+        { itemKey: 'o/r#1', scores: { urgency: 'high' } },
+        { itemKey: 'o/r#9', scores: { urgency: 'high' } },
+      ],
+      { hasLabelWriter: true },
+    );
+
+    expect(plan).toStrictEqual({
+      kind: 'invalid',
+      problems: ['entry 2: o/r#9 is not an open issue of a configured repository'],
+    });
+    expect(store.state.scores).toStrictEqual({});
+  });
+});
+
 describe(writeScoreBatch, () => {
   it('writes each entry as the agent’s at one time', async () => {
     const store = createMemoryStore();
@@ -151,3 +244,19 @@ describe(writeScoreBatch, () => {
     });
   });
 });
+
+// region | Helpers
+/** Returns an open item `o/r#number` with `labels`. */
+function buildItem(number: number, labels: string[] = []): WorkItem {
+  return {
+    repo: 'o/r',
+    number,
+    title: `Item ${number}`,
+    url: `https://github.com/o/r/issues/${number}`,
+    state: 'open',
+    createdAt: '2026-11-01T09:00:00Z',
+    labels,
+    relations: [],
+  };
+}
+// endregion | Helpers
