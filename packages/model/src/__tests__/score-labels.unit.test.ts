@@ -5,6 +5,7 @@ import {
   DEFAULT_SCORE_LABEL_MAPPING,
   describeDuplicateScoreLabel,
   findDuplicateScoreLabels,
+  listScoreLabels,
   normalizeScoreLabelMapping,
   planLabelChange,
   removeDimensionLabels,
@@ -261,6 +262,22 @@ describe(describeDuplicateScoreLabel, () => {
         ],
       }),
     ).toBe('"p0" is under urgency critical and value must-have. Keep it under one level.');
+  });
+});
+
+describe(listScoreLabels, () => {
+  it('lists every mapped label once, in its first spelling', () => {
+    const mapping: ScoreLabelMapping = {
+      ...emptyMapping(),
+      urgency: { ...emptyMapping().urgency, critical: ['P0', 'urgent'], low: ['p0'] },
+      effort: { ...emptyMapping().effort, 1: ['tiny'] },
+    };
+
+    expect(listScoreLabels(mapping)).toEqual(['P0', 'urgent', 'tiny']);
+  });
+
+  it('lists every label of the default mapping', () => {
+    expect(listScoreLabels(DEFAULT_SCORE_LABEL_MAPPING)).toHaveLength(14);
   });
 });
 

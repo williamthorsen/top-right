@@ -36,6 +36,7 @@ export {
   type LabelChangePlan,
   type LabelDimension,
   type LabelLevels,
+  listScoreLabels,
   normalizeScoreLabelMapping,
   planLabelChange,
   removeDimensionLabels,
