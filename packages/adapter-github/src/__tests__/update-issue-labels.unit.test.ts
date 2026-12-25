@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { GitHubAdapterError } from '../fetch-issues.ts';
 import { createFakeGithub } from '../test-utils/fake-github.ts';
-import { updateIssueLabels } from '../update-issue-labels.ts';
+import { MissingLabelsError, updateIssueLabels } from '../update-issue-labels.ts';
 
 const REPO_LABELS: Record<string, string> = {
   bug: 'L_bug',
@@ -36,12 +36,27 @@ describe(updateIssueLabels, () => {
     expect(labels).toEqual(['bug', 'URGENCY:HIGH']);
   });
 
-  it('if the repository lacks a label to add, rejects naming the label and writes nothing', async () => {
+  it("adds the repository's label whose name differs from the requested one only in case", async () => {
+    const github = createFakeGithub({ ...REPO_LABELS, 'effort:13': 'L_13', 'effort:1': 'L_1' }, []);
+
+    await updateIssueLabels(github.request, 'owner/repo', 7, { add: ['URGENCY:HIGH', 'effort:1'], remove: [] });
+
+    expect(github.mutations).toEqual([{ id: 'I_7', add: ['L_high', 'L_1'] }]);
+  });
+
+  it('if the repository lacks labels to add, rejects naming every one and writes nothing', async () => {
     const github = createFakeGithub(REPO_LABELS, []);
 
-    await expect(updateIssueLabels(github.request, 'owner/repo', 7, { add: ['effort:5'], remove: [] })).rejects.toThrow(
-      /no label "effort:5"/,
+    const write = updateIssueLabels(github.request, 'owner/repo', 7, {
+      add: ['effort:5', 'urgency:high', 'value:nice-to-have'],
+      remove: [],
+    });
+
+    await expect(write).rejects.toThrow(
+      expect.objectContaining({ repo: 'owner/repo', labels: ['effort:5', 'value:nice-to-have'] }),
     );
+    await expect(write).rejects.toThrow(MissingLabelsError);
+    await expect(write).rejects.toThrow('owner/repo has no label "effort:5", "value:nice-to-have"');
     expect(github.mutations).toEqual([]);
   });
 

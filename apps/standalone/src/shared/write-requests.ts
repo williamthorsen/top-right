@@ -22,9 +22,16 @@ export const batchScoresRequestSchema = z.object({
     ),
 });
 
+/** The labels that a refused write needed and that its repository lacks, by the repository's `owner/name`. */
+export const missingLabelsSchema = z.object({ repo: z.string(), labels: z.array(z.string()) });
+
+/** Labels that a refused write needed and that its repository lacks. */
+export type MissingLabels = z.infer<typeof missingLabelsSchema>;
+
 /**
  * The body of a `POST /api/scores/batch` answer: each item's outcome in the order of the request, its resulting scores
- * and labels, or why its write was refused, with the labels that a write left when the store failed after it.
+ * and labels, or why its write was refused, with the labels that its repository lacks when that is the reason, or the
+ * labels that a write left when the store failed after it.
  */
 export const batchScoresResponseSchema = z.object({
   outcomes: z.array(
@@ -40,6 +47,7 @@ export const batchScoresResponseSchema = z.object({
         itemKey: z.string(),
         error: z.string(),
         labels: z.array(z.string()).exactOptional(),
+        missingLabels: missingLabelsSchema.exactOptional(),
       }),
     ]),
   ),
@@ -56,6 +64,15 @@ export const clearRequestSchema = z.object({
 
 /** The body of `POST /api/keep`: the item whose agent scores the author keeps. */
 export const keepRequestSchema = z.object({ itemKey: z.string().min(1) });
+
+/** The body of `POST /api/labels`: the labels to create in one configured repository. */
+export const createLabelsRequestSchema = z.object({
+  repo: z.string().min(1),
+  labels: z.array(z.string().trim().min(1)).min(1, 'expected at least one label'),
+});
+
+/** The body of a successful `POST /api/labels`: the labels that the host created, without those that existed. */
+export const createLabelsResponseSchema = z.object({ repo: z.string(), created: z.array(z.string()) });
 
 /** The body of `POST /api/items/read` or `POST /api/items/refresh`: the repositories whose issues to return. */
 export const repoReadsRequestSchema = z.object({ repos: z.array(z.string().min(1)) });

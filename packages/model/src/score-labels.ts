@@ -75,6 +75,18 @@ export function findDuplicateScoreLabels(mapping: ScoreLabelMapping): DuplicateS
   return [...levelsByLabel].filter(([, levels]) => levels.length > 1).map(([label, levels]) => ({ label, levels }));
 }
 
+/**
+ * Returns every label that `mapping` lists, each once, in its first spelling and in the order urgency, value, effort.
+ * Labels compare case-insensitively.
+ */
+export function listScoreLabels(mapping: ScoreLabelMapping): string[] {
+  const labels = new Map<string, string>();
+  for (const entry of listLevelLabels(mapping)) {
+    for (const label of entry.labels) if (!labels.has(label.toLowerCase())) labels.set(label.toLowerCase(), label);
+  }
+  return labels.values().toArray();
+}
+
 /** Returns `mapping` with each label trimmed and each empty label dropped. */
 export function normalizeScoreLabelMapping(mapping: ScoreLabelMapping): ScoreLabelMapping {
   return {

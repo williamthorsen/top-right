@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import {
   createIssueStatusStrategy,
+  createLabels,
   fetchIssues,
   fetchIssuesOfRepos,
   fetchViewerLogin,
@@ -20,6 +21,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { type AgentConfig, computeClosedSince, formatAbbreviationNotice, readConfig } from './config.ts';
 import { resolveDatabasePath } from './database-path.ts';
 import { createGithubRequest } from './github-request.ts';
+import type { LabelCreator } from './label-routes.ts';
 import type { LabelWriter } from './label-write.ts';
 import { resolveProjectStrategies } from './project-strategies.ts';
 import { openSqliteStore, type SqliteStore } from './sqlite-store.ts';
@@ -34,6 +36,8 @@ export interface HostContext {
   /** The absolute path of the config file that the host read. */
   configPath: string;
   databasePath: string;
+  /** Creates score labels in a repository through the GitHub adapter. */
+  labelCreator: LabelCreator;
   /** Writes an issue's labels through the GitHub adapter. */
   labelWriter: LabelWriter;
   /**
@@ -87,6 +91,7 @@ export async function openHostContext(): Promise<HostContext> {
     agent: config.agent,
     configPath: CONFIG_PATH,
     databasePath,
+    labelCreator: (repo, labels) => createLabels(request, repo, labels),
     labelWriter: (ref, change) => updateIssueLabels(request, ref.repo, ref.number, change),
     loadItems: () =>
       fetchIssuesOfRepos(request, repos, {

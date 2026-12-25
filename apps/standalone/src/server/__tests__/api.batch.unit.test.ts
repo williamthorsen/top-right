@@ -1,3 +1,4 @@
+import { MissingLabelsError } from '@top-right/adapter-github';
 import type { ItemScores, WorkItem } from '@top-right/model';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,11 +41,11 @@ describe('POST /api/scores/batch', () => {
     expect(store.state.scores[ITEM_KEY]).toStrictEqual(written);
   });
 
-  it('writes the labels of each item in order and continues past a refused one', async () => {
+  it('writes the labels of each item in order and continues past one refused for missing labels', async () => {
     const store = createMemoryStore();
     const labelWriter = vi.fn<LabelWriter>((ref) =>
       ref.number === ITEM.number
-        ? Promise.reject(new Error('label urgency:high does not exist'))
+        ? Promise.reject(new MissingLabelsError(ITEM.repo, ['urgency:high']))
         : Promise.resolve(['urgency:low']),
     );
     const baseUrl = await startServer({ store, labelWriter, loadItems: () => Promise.resolve([ITEM, OTHER]) });
@@ -60,7 +61,12 @@ describe('POST /api/scores/batch', () => {
     expect(labelWriter.mock.calls.map(([ref]) => ref.number)).toStrictEqual([11, 12]);
     expect(await response.json()).toStrictEqual({
       outcomes: [
-        { kind: 'refused', itemKey: ITEM_KEY, error: 'label urgency:high does not exist' },
+        {
+          kind: 'refused',
+          itemKey: ITEM_KEY,
+          error: `${ITEM.repo} has no label "urgency:high"`,
+          missingLabels: { repo: ITEM.repo, labels: ['urgency:high'] },
+        },
         {
           kind: 'written',
           itemKey: OTHER_KEY,
