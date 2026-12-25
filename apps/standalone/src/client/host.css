@@ -155,27 +155,28 @@ body {
 }
 
 /* -- Settings: the host's own sections -- */
+/* The rows share the list's columns, so that every Remove button starts on one edge. */
 .host-repo-list {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, max-content) max-content;
+  gap: 4px 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .host-repo-list > li {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 12px;
   overflow-wrap: anywhere;
-}
-.host-repo-list > li > span {
-  min-width: min(14em, 50%);
 }
 .host-repo-add {
   display: grid;
   gap: 8px;
 }
-.host-field-error {
+/* Outranks the hint's secondary colour, which the chart's stylesheet sets. */
+.tr-settings-hint.host-field-error {
   display: flex;
   align-items: flex-start;
   gap: 6px;
