@@ -166,24 +166,9 @@ export function Chart({
   );
   const blockedKeys = useMemo(() => listBlockedKeys(items), [items]);
   const graph = useMemo(() => buildRelationGraph(items), [items]);
-  const {
-    filter,
-    setFilter,
-    shownRepos,
-    visibleItems,
-    visibleKeys,
-    statusCounts,
-    labelOf,
-    isScopeChangedByHost,
-    acknowledgeScope,
-  } = useItemFilter(
-    items,
-    overrides,
-    abbreviations,
-    collections,
-    defaultCollectionId,
-    onRepoScopeChange && { scope: repoScope, onScopeChange: onRepoScopeChange },
-  );
+  const hostScope = onRepoScopeChange && { scope: repoScope, onScopeChange: onRepoScopeChange };
+  const itemFilter = useItemFilter({ items, overrides, abbreviations, collections, defaultCollectionId, hostScope });
+  const { filter, setFilter, shownRepos, visibleItems, visibleKeys, statusCounts, labelOf } = itemFilter;
   useShownReposReport(shownRepos, onShownReposChange);
   const { selectedKey, isRevealing } = useVisibleSelection(selection, visibleKeys, (key) => {
     const item = itemsByKey.get(key);
@@ -208,11 +193,8 @@ export function Chart({
     onScoresClear,
   });
   const chainView = useChainView(visibleItems, review);
-  if (isRevealing && review.kind !== undefined) review.end();
-  if (isScopeChangedByHost) {
-    acknowledgeScope();
-    if (review.kind !== undefined) review.end();
-  }
+  if ((isRevealing || itemFilter.isScopeChangedByHost) && review.kind !== undefined) review.end();
+  if (itemFilter.isScopeChangedByHost) itemFilter.acknowledgeScope();
   const matrix = useMatrix({
     keyRootRef: rootRef,
     items: visibleItems,

@@ -48,14 +48,21 @@ export interface HostRepoScope {
  * resolving the scope against the current `collections`. With `hostScope`, the scope is the host's, and every change of
  * it that the board makes is reported to the host.
  */
-export function useItemFilter(
-  items: readonly WorkItem[],
-  overrides: Readonly<Record<string, StatusOverride>>,
-  abbreviations: Abbreviations,
-  collections: readonly Collection[] = NO_COLLECTIONS,
-  defaultCollectionId?: string,
-  hostScope?: HostRepoScope,
-): ItemFilterState {
+export function useItemFilter({
+  items,
+  overrides,
+  abbreviations,
+  collections = NO_COLLECTIONS,
+  defaultCollectionId,
+  hostScope,
+}: {
+  items: readonly WorkItem[];
+  overrides: Readonly<Record<string, StatusOverride>>;
+  abbreviations: Abbreviations;
+  collections?: readonly Collection[] | undefined;
+  defaultCollectionId?: string | undefined;
+  hostScope?: HostRepoScope | undefined;
+}): ItemFilterState {
   const [ownFilter, setOwnFilter] = useState<ItemFilter>(() => buildDefaultFilter(defaultCollectionId, collections));
   const scope = hostScope?.scope ?? ownFilter.scope;
   // The scope that the board last set or acknowledged, so that a host's echo of a reported scope is not a host change.
