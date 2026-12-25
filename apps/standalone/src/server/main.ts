@@ -23,18 +23,9 @@ try {
 
 /** Starts the local host: the items endpoint in front of Vite, which serves the page. */
 async function startHost(): Promise<void> {
-  const {
-    agent,
-    configPath,
-    databasePath,
-    labelCreator,
-    labelWriter,
-    loadRepo,
-    repos,
-    statusStrategyFor,
-    store,
-    userId,
-  } = await openHostContext();
+  const { agent, configPath, databasePath, hostConfig, labelCreator, labelWriter, loadRepo, store, userId } =
+    await openHostContext();
+  const repos = hostConfig.repos();
 
   const vite = await createViteServer({ configFile: VITE_CONFIG_PATH, server: { middlewareMode: true } });
   const items = createItemsCache({ loadRepo });
@@ -47,7 +38,7 @@ async function startHost(): Promise<void> {
     labelCreator,
     labelWriter,
     repos,
-    statusStrategyFor,
+    statusStrategyFor: hostConfig.statusStrategyFor,
     store,
     userId,
   });
