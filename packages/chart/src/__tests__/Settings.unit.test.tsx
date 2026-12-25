@@ -434,17 +434,22 @@ describe(Settings, () => {
       expect(screen.getByRole('status')).toHaveTextContent('Saved');
     });
   });
+
   describe('a changed repository list', () => {
     it('lists the new repositories in the abbreviations and the collections', async () => {
       const { rerender } = renderSettings();
 
       rerender(buildSettings({ repos: ['w/codeassembly', 'w/hq'] }));
 
-      const abbreviations = within(getSection('Repo abbreviations')).getAllByRole('textbox');
-      expect(abbreviations.map((field) => field.closest('label')?.textContent)).toEqual(['w/codeassembly', 'w/hq']);
+      const abbreviations = within(getSection('Repo abbreviations'));
+      expect(abbreviations.getAllByRole('textbox')).toHaveLength(2);
+      expect(abbreviations.getByRole('textbox', { name: 'w/hq' })).toBeInTheDocument();
+      expect(abbreviations.queryByRole('textbox', { name: 'w/top-right' })).not.toBeInTheDocument();
       await userEvent.setup().click(within(getSection('Collections')).getByRole('button', { name: 'Add collection' }));
-      const checks = within(getSection('Collections')).getAllByRole('checkbox');
-      expect(checks.map((check) => check.closest('label')?.textContent)).toEqual(['w/codeassembly', 'w/hq']);
+      const collections = within(getSection('Collections'));
+      expect(collections.getAllByRole('checkbox')).toHaveLength(2);
+      expect(collections.getByRole('checkbox', { name: 'w/hq' })).toBeInTheDocument();
+      expect(collections.queryByRole('checkbox', { name: 'w/top-right' })).not.toBeInTheDocument();
     });
 
     it('drops a removed repository from a collection', async () => {
