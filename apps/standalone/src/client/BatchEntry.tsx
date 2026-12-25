@@ -3,7 +3,8 @@ import { type ReactElement, useId } from 'react';
 import { Elapsed, formatChange, WarningIcon } from './agent-panel-parts.tsx';
 import type { ItemDescription } from './AgentPanel.tsx';
 import { HelperLine } from './HelperLine.tsx';
-import type { AgentBatch, CommandedBatch } from './useAgentRun.ts';
+import { describeLabelRepair, LabelRepairButton } from './LabelRepairButton.tsx';
+import type { AgentBatch, BatchOutcome, CommandedBatch } from './useAgentRun.ts';
 
 /** Returns how the panel names an item, or undefined for an item that the page has not loaded. */
 type DescribeItem = (itemKey: string) => ItemDescription | undefined;
@@ -17,12 +18,15 @@ export function BatchEntry({
   describeItem,
   entry,
   onApply,
+  onReapply,
   onSelectItem,
 }: {
   canApply: boolean;
   describeItem: DescribeItem;
   entry: AgentBatch;
   onApply: () => void;
+  /** Creates the labels that a refused item lacked, then re-applies the item. */
+  onReapply: (itemKey: string) => void;
   onSelectItem: (itemKey: string) => void;
 }): ReactElement {
   const helperId = useId();
@@ -41,13 +45,15 @@ export function BatchEntry({
           const outcome = outcomeOf.get(itemKey);
           return (
             <li key={itemKey}>
-              <BatchRow
-                batch={batch}
-                describeItem={describeItem}
-                itemKey={itemKey}
-                onSelectItem={onSelectItem}
-                refusal={outcome?.kind === 'refused' ? outcome.error : undefined}
-              />
+              <BatchRow batch={batch} describeItem={describeItem} itemKey={itemKey} onSelectItem={onSelectItem} />
+              {outcome?.kind === 'refused' ? (
+                <RefusalLine
+                  failure={entry.reapplyFailures[itemKey]}
+                  isReapplying={entry.reapplying.includes(itemKey)}
+                  onReapply={() => onReapply(itemKey)}
+                  outcome={outcome}
+                />
+              ) : null}
             </li>
           );
         })}
@@ -87,19 +93,17 @@ export function BatchEntry({
 }
 
 // region | Helpers
-/** An item of a commanded batch, with its changes, its labels, and why its write was refused; selects its item. */
+/** An item of a commanded batch, with its changes and its labels; selects its item. */
 function BatchRow({
   batch,
   describeItem,
   itemKey,
   onSelectItem,
-  refusal,
 }: {
   batch: CommandedBatch;
   describeItem: DescribeItem;
   itemKey: string;
   onSelectItem: (itemKey: string) => void;
-  refusal: string | undefined;
 }): ReactElement {
   const item = describeItem(itemKey);
   const changes = batch.changes.filter((change) => change.itemKey === itemKey);
@@ -114,13 +118,40 @@ function BatchRow({
       {labels && (labels.add.length > 0 || labels.remove.length > 0) ? (
         <span className="host-agent-note">{formatLabelChange(labels)}</span>
       ) : null}
-      {refusal === undefined ? null : (
-        <span className="host-agent-failure">
-          <WarningIcon />
-          Not applied: {refusal}
-        </span>
-      )}
     </button>
+  );
+}
+
+/**
+ * Why a batch item's write was refused, or why its re-apply failed, with the control that creates the labels that the
+ * item lacked and re-applies it.
+ */
+function RefusalLine({
+  failure,
+  isReapplying,
+  onReapply,
+  outcome,
+}: {
+  failure: string | undefined;
+  isReapplying: boolean;
+  onReapply: () => void;
+  outcome: Extract<BatchOutcome, { kind: 'refused' }>;
+}): ReactElement {
+  const helperId = useId();
+  const { missingLabels } = outcome;
+  return (
+    <div className="host-agent-refusal">
+      <p className="host-agent-failure">
+        <WarningIcon />
+        {failure ?? `Not applied: ${outcome.error}`}
+      </p>
+      {missingLabels === undefined ? null : (
+        <div className="host-agent-apply">
+          <LabelRepairButton describedBy={helperId} isRunning={isReapplying} onRun={onReapply} />
+          <HelperLine id={helperId}>{describeLabelRepair(missingLabels)}</HelperLine>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -208,6 +208,7 @@ function RunEntry({
           entry={entry}
           key={entry.batch.id}
           onApply={() => conversation.apply(run.id, entry.batch.id)}
+          onReapply={(itemKey) => conversation.reapply(run.id, entry.batch.id, itemKey)}
           onSelectItem={onSelectItem}
         />
       ))}

@@ -13,13 +13,19 @@ import {
   type Scores,
   type StatusOverride,
 } from '@top-right/model';
-import { type Dispatch, type SetStateAction, useCallback, useRef, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ItemsResponse } from '#src/shared/items-response.ts';
-import { scoresResponseSchema, statusPatchSchema, statusResponseSchema } from '#src/shared/write-requests.ts';
+import {
+  type MissingLabels,
+  scoresResponseSchema,
+  statusPatchSchema,
+  statusResponseSchema,
+} from '#src/shared/write-requests.ts';
 
 import { describeRequestError, HostResponseError, postJson } from './host-requests.ts';
-import { clearFailureOf, type Failure } from './request-failure.ts';
+import { createMissingLabels, readMissingLabels } from './missing-labels.ts';
+import { clearFailureOf, type Failure, type LabelRepair } from './request-failure.ts';
 
 /** The dimensions whose scores the host keeps in an issue's labels. */
 const LABEL_DIMENSIONS: readonly LabelDimension[] = ['urgency', 'value', 'effort'];
@@ -73,13 +79,49 @@ export function useItemWrites(
     return newer;
   }, []);
 
-  function enqueueWrite(itemKey: string, write: () => Promise<void>): void {
+  function enqueueWrite(itemKey: string, write: () => Promise<void>): Promise<void> {
     const earlier = writeQueues.current.get(itemKey);
     const queued = (async () => {
       await earlier;
       await write();
     })();
     writeQueues.current.set(itemKey, queued);
+    return queued;
+  }
+
+  // Repeat through the latest render, whose scores a failed repeat restores.
+  const latestWrites = useRef({ writeChange, writeKeep });
+  useLayoutEffect(() => {
+    latestWrites.current = { writeChange, writeKeep };
+  });
+
+  /** Repeats a refused write through the latest render's write functions. */
+  function repeatWrite(repeat: RepeatableWrite): Promise<void> {
+    const writes = latestWrites.current;
+    return repeat.kind === 'change'
+      ? writes.writeChange(repeat.itemKey, repeat.changed)
+      : writes.writeKeep(repeat.itemKey);
+  }
+
+  /** Returns the repair that creates `missingLabels`, then repeats the write; a failed creation keeps the repair. */
+  function buildRepair(missingLabels: MissingLabels, repeat: RepeatableWrite): LabelRepair {
+    const repair: LabelRepair = {
+      missingLabels,
+      run: async () => {
+        try {
+          await createMissingLabels(missingLabels);
+        } catch (error) {
+          setFailure({
+            kind: 'write',
+            message: `Labels not created: ${describeRequestError(error)}. Try again.`,
+            repair,
+          });
+          return;
+        }
+        await repeatWrite(repeat);
+      },
+    };
+    return repair;
   }
 
   /** Applies the fields that a write at the source changed, and keeps them for a refresh that read before the write. */
@@ -105,12 +147,15 @@ export function useItemWrites(
     [applyPatch],
   );
 
-  /** Applies `optimistic` to an item's scores and posts the write; a failure restores the scores and calls `undo`. */
-  function writeScores(write: ScoreWrite): void {
-    const { itemKey, optimistic, path, payload, failure, undo } = write;
+  /**
+   * Applies `optimistic` to an item's scores and posts the write; a failure restores the scores and calls `undo`, and a
+   * refusal for missing labels offers to create them and `repeat` the write.
+   */
+  function writeScores(write: ScoreWrite): Promise<void> {
+    const { itemKey, optimistic, path, payload, failure, undo, repeat } = write;
     const previous = scores[itemKey];
     setScores((current) => ({ ...current, [itemKey]: optimistic(current[itemKey]) }));
-    enqueueWrite(itemKey, async () => {
+    return enqueueWrite(itemKey, async () => {
       try {
         const body = await postJson(path, payload, scoresResponseSchema);
         if (body.labels) applyPatch(itemKey, { labels: body.labels });
@@ -119,19 +164,31 @@ export function useItemWrites(
       } catch (error) {
         setScores((current) => replaceEntry(current, itemKey, previous));
         undo?.();
-        setFailure({ kind: 'write', message: `${failure}: ${describeRequestError(error)}. Try again.` });
+        const message = `${failure}: ${describeRequestError(error)}.`;
+        const missingLabels = readMissingLabels(error);
+        setFailure(
+          missingLabels && repeat
+            ? { kind: 'write', message, repair: buildRepair(missingLabels, repeat) }
+            : { kind: 'write', message: `${message} Try again.` },
+        );
       }
     });
   }
 
   function changeScores(itemKey: string, changed: Scores): void {
+    void writeChange(itemKey, changed);
+  }
+
+  /** Writes the author's changed scores, and resolves once the write settles. */
+  function writeChange(itemKey: string, changed: Scores): Promise<void> {
     const at = new Date().toISOString();
-    writeScores({
+    return writeScores({
       itemKey,
       optimistic: (entry) => applyScoreWrite(entry, changed, 'author', at),
       path: '/api/scores',
       payload: { itemKey, scores: changed },
       failure: 'Score not saved',
+      repeat: { kind: 'change', itemKey, changed },
     });
   }
 
@@ -143,7 +200,7 @@ export function useItemWrites(
     if (data && relabeled) {
       applyPatch(itemKey, { labels: removeDimensionLabels(relabeled.labels, dimensions, data.scoreLabelMapping) });
     }
-    writeScores({
+    void writeScores({
       itemKey,
       optimistic: (entry) => clearScoreFields(entry, fields),
       path: '/api/scores/clear',
@@ -154,13 +211,19 @@ export function useItemWrites(
   }
 
   function keepScores(itemKey: string): void {
+    void writeKeep(itemKey);
+  }
+
+  /** Keeps the agent's scores of an item as the author's, and resolves once the write settles. */
+  function writeKeep(itemKey: string): Promise<void> {
     const at = new Date().toISOString();
-    writeScores({
+    return writeScores({
       itemKey,
       optimistic: (entry) => keepItemScores(entry, at),
       path: '/api/keep',
       payload: { itemKey },
       failure: 'Scores not kept',
+      repeat: { kind: 'keep', itemKey },
     });
   }
 
@@ -169,7 +232,7 @@ export function useItemWrites(
     // Set To do as an override too, so that an item whose source says In progress shows To do until the host answers.
     const optimistic: StatusOverride = { status, sourceState, at: new Date().toISOString() };
     setOverrides((current) => replaceEntry(current, itemKey, optimistic));
-    enqueueWrite(itemKey, async () => {
+    void enqueueWrite(itemKey, async () => {
       try {
         const body = await postJson('/api/status', { itemKey, status, sourceState }, statusResponseSchema);
         // The patch schema strips the answer's other fields.
@@ -202,6 +265,9 @@ export function useItemWrites(
 }
 
 // region | Helpers
+/** A write that a refusal for missing labels can repeat once the labels exist. */
+type RepeatableWrite = { kind: 'change'; itemKey: string; changed: Scores } | { kind: 'keep'; itemKey: string };
+
 /** One write of an item's scores: the optimistic change, the request, and what a failure reports and undoes. */
 interface ScoreWrite {
   itemKey: string;
@@ -211,6 +277,7 @@ interface ScoreWrite {
   /** The alert's opening words when the write fails. */
   failure: string;
   undo?: (() => void) | undefined;
+  repeat?: RepeatableWrite | undefined;
 }
 
 /** Returns `record` with `key` set to `value`, or without `key` when `value` is undefined. */
