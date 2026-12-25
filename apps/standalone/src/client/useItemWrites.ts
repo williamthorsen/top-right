@@ -13,7 +13,7 @@ import {
   type Scores,
   type StatusOverride,
 } from '@top-right/model';
-import { type Dispatch, type SetStateAction, useCallback, useEffectEvent, useRef, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ItemsResponse } from '#src/shared/items-response.ts';
 import {
@@ -90,9 +90,18 @@ export function useItemWrites(
   }
 
   // Repeat through the latest render, whose scores a failed repeat restores.
-  const repeatWrite = useEffectEvent((repeat: RepeatableWrite): Promise<void> =>
-    repeat.kind === 'change' ? writeChange(repeat.itemKey, repeat.changed) : writeKeep(repeat.itemKey),
-  );
+  const latestWrites = useRef({ writeChange, writeKeep });
+  useLayoutEffect(() => {
+    latestWrites.current = { writeChange, writeKeep };
+  });
+
+  /** Repeats a refused write through the latest render's write functions. */
+  function repeatWrite(repeat: RepeatableWrite): Promise<void> {
+    const writes = latestWrites.current;
+    return repeat.kind === 'change'
+      ? writes.writeChange(repeat.itemKey, repeat.changed)
+      : writes.writeKeep(repeat.itemKey);
+  }
 
   /** Returns the repair that creates `missingLabels`, then repeats the write; a failed creation keeps the repair. */
   function buildRepair(missingLabels: MissingLabels, repeat: RepeatableWrite): LabelRepair {

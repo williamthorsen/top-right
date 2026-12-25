@@ -18,7 +18,7 @@ export interface PageAlertsProps {
 export function PageAlerts({ clashes, settingsHref, failure, onDismiss }: PageAlertsProps): ReactElement {
   const helperId = useId();
   const repair = failure?.repair;
-  // A new repair, such as the one that a failed creation leaves, starts enabled.
+  // A new repair, such as the one that a repeated refusal leaves, starts enabled.
   const [running, setRunning] = useState<LabelRepair>();
   return (
     <>
