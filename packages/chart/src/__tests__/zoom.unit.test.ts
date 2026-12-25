@@ -6,6 +6,7 @@ import { fitCellSize, formatScale, isAtEnd, measureSpareWidth, stepZoom } from '
 
 /** The chart's size in chart units at the smallest cell. */
 const FRAME = measureFrame(MIN_CELL_SIZE);
+const NON_BREAKING_SPACE = '\u{A0}';
 
 describe(stepZoom, () => {
   it('moves to the adjacent step in either direction', () => {
@@ -80,7 +81,7 @@ describe(measureSpareWidth, () => {
 
 describe(formatScale, () => {
   it('formats the scale as a rounded percentage', () => {
-    expect(formatScale(1.25)).toBe('125\u{A0}%');
-    expect(formatScale(1.126)).toBe('113\u{A0}%');
+    expect(formatScale(1.25)).toBe(`125${NON_BREAKING_SPACE}%`);
+    expect(formatScale(1.126)).toBe(`113${NON_BREAKING_SPACE}%`);
   });
 });

@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+// eslint-disable-next-line n/no-unsupported-features/node-builtins -- node:sqlite is a release candidate in Node 26.
 import { DatabaseSync } from 'node:sqlite';
 
 import { DEFAULT_SCORE_LABEL_MAPPING } from '@top-right/model';

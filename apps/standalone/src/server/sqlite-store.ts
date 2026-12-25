@@ -1,3 +1,4 @@
+// eslint-disable-next-line n/no-unsupported-features/node-builtins -- node:sqlite is a release candidate in Node 26.
 import { DatabaseSync } from 'node:sqlite';
 
 import {
