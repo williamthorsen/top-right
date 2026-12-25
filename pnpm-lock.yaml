@@ -344,6 +344,9 @@ importers:
       '@williamthorsen/toolbelt.errors':
         specifier: 0.12.0
         version: 0.12.0
+      '@williamthorsen/toolbelt.filesystem':
+        specifier: 0.12.1
+        version: 0.12.1
       react:
         specifier: 'catalog:'
         version: 19.3.1

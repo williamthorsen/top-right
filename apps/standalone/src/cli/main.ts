@@ -14,8 +14,8 @@ try {
     isStdinTerminal: process.stdin.isTTY,
     now: () => new Date(),
     openContext: async () => {
-      const { loadItems, repos, store, userId } = await openHostContext();
-      return { loadItems, repos, store, userId, close: () => store.close() };
+      const { hostConfig, loadItems, store, userId } = await openHostContext();
+      return { loadItems, repos: [...hostConfig.repos()], store, userId, close: () => store.close() };
     },
     readFile: (path) => readFile(path, 'utf8'),
     readStdin: () => text(process.stdin),

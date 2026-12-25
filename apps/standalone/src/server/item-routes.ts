@@ -52,8 +52,11 @@ export interface ItemRoutesOptions {
   items: ItemsCache;
   /** Writes urgency, value, and effort to an issue's labels; without it, the host keeps every score in the store. */
   labelWriter?: LabelWriter | undefined;
-  /** The configured repositories (`owner/name`), whose open issues `items` reads with their recently closed ones. */
-  repos: readonly string[];
+  /**
+   * Returns the configured repositories (`owner/name`), whose open issues `items` reads with their recently closed
+   * ones.
+   */
+  repos: () => readonly string[];
   /** Returns how a repository tracks In progress; without one, the host keeps an item's status as an override. */
   statusStrategyFor?: ((repo: string) => StatusStrategy | undefined) | undefined;
   store: Store;
@@ -73,7 +76,6 @@ export function createItemRoutes({
   userId,
   now,
 }: ItemRoutesOptions): RouteTable {
-  const configuredRepos = new Set(repos);
   const authorWrites = { items: itemsCache, labelWriter, store, userId };
   const statusWrites = { items: itemsCache, store, userId };
 
@@ -110,20 +112,21 @@ export function createItemRoutes({
       method: 'GET',
       handle: async (request, response) => {
         const state = await store.readUserState(userId);
+        const configuredRepos = repos();
         const itemKey = new URL(request.url ?? '/', 'http://localhost').searchParams.get('item') ?? undefined;
         const cached = await readItems(
-          () => itemsCache.get(resolveFirstLoadRepos(state.collections, repos, itemKey)),
+          () => itemsCache.get(resolveFirstLoadRepos(state.collections, configuredRepos, itemKey)),
           response,
         );
         if (!cached) return;
         const { items, reads } = cached;
         const overrides = await dropVoidOverrides(cached, state.overrides);
-        const abbreviations = resolveAbbreviations(repos, state.abbreviations);
+        const abbreviations = resolveAbbreviations(configuredRepos, state.abbreviations);
         const body: ItemsResponse = {
           items,
           abbreviations,
           abbreviationClashes: findAbbreviationClashes(abbreviations),
-          ...describeCollections(state.collections, configuredRepos),
+          ...describeCollections(state.collections, new Set(configuredRepos)),
           workTypeMapping: state.workTypeMapping ?? DEFAULT_WORK_TYPE_MAPPING,
           scoreLabelMapping: state.scoreLabelMapping ?? DEFAULT_SCORE_LABEL_MAPPING,
           scores: state.scores,
@@ -220,6 +223,7 @@ export function createItemRoutes({
   ): Promise<void> {
     const body = await readRequest(request, response, repoReadsRequestSchema);
     if (!body) return;
+    const configuredRepos = new Set(repos());
     const unconfigured = body.repos.find((repo) => !configuredRepos.has(repo));
     if (unconfigured !== undefined) {
       sendJson(response, 400, { error: `${unconfigured} is not a configured repository.` });

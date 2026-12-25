@@ -40,8 +40,8 @@ export interface AgentRoutesOptions {
   items: ItemsCache;
   /** Whether the host keeps the author's urgency, value, and effort in labels, which a discard therefore leaves alone. */
   hasLabelWriter: boolean;
-  /** The configured repositories, as `owner/name`. */
-  repos: readonly string[];
+  /** Returns the configured repositories, as `owner/name`. */
+  repos: () => readonly string[];
   runAgent: RunAgent;
   store: Store;
   userId: string;
@@ -190,8 +190,10 @@ async function streamRun(
   let hasAnswered = false;
   let hasFiltered = false;
   let batchCount = 0;
+  // A run keeps the repositories that the config listed when it started.
   const tools = createAgentTools({
     ...options,
+    repos: options.repos(),
     at,
     shownRepos,
     onFiltered: ({ repos, reason }) => {

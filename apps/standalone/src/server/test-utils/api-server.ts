@@ -64,15 +64,20 @@ export function send(
  */
 export async function startServer({
   loadItems = () => Promise.resolve([ITEM]),
+  repos = [ITEM.repo],
   ...overrides
-}: Partial<ApiOptions> & { loadItems?: () => Promise<WorkItem[]> }): Promise<string> {
+}: Partial<Omit<ApiOptions, 'repos'>> & {
+  loadItems?: () => Promise<WorkItem[]>;
+  /** The configured repositories, or a function that returns them when a test changes them. */
+  repos?: readonly string[] | (() => readonly string[]);
+}): Promise<string> {
   const handle = createApiHandler({
     configPath: CONFIG_PATH,
     items: createItemsCache({
       loadRepo: async (repo) => (await loadItems()).filter((item) => item.repo === repo),
       now: () => NOW,
     }),
-    repos: [ITEM.repo],
+    repos: typeof repos === 'function' ? repos : () => repos,
     store: createMemoryStore(),
     userId: 'github:author',
     now: () => NOW,

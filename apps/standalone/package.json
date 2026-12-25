@@ -28,6 +28,7 @@
     "@vitejs/plugin-react": "6.4.0",
     "@williamthorsen/toolbelt.acp": "0.4.1",
     "@williamthorsen/toolbelt.errors": "0.12.0",
+    "@williamthorsen/toolbelt.filesystem": "0.12.1",
     "react": "catalog:",
     "react-dom": "catalog:",
     "vite": "catalog:",

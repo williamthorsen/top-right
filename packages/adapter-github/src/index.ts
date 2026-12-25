@@ -8,6 +8,7 @@ export {
   GitHubScopeError,
   type GraphqlRequest,
 } from './fetch-issues.ts';
+export { fetchRepositoryName } from './fetch-repository-name.ts';
 export { fetchViewerLogin } from './fetch-viewer-login.ts';
 export { createIssueStatusStrategy } from './issue-status.ts';
 export {
