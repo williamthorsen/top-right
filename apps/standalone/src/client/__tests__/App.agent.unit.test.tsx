@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -35,6 +35,19 @@ const SUGGESTED_RUN: AgentEvent[] = [
     scores: SUGGESTED_SCORES,
   },
   { type: 'ended', outcome: 'suggested' },
+];
+
+const COMMANDED_RUN: AgentEvent[] = [
+  { type: 'started', at: RUN_AT },
+  {
+    type: 'commanded',
+    id: 1,
+    reason: 'Raise #12 to critical',
+    entries: [{ itemKey: ITEM_KEY, scores: { urgency: 'critical' } }],
+    changes: [{ itemKey: ITEM_KEY, field: 'urgency', from: 'medium', to: 'critical' }],
+    labels: { [ITEM_KEY]: { add: ['urgency:critical'], remove: [] } },
+  },
+  { type: 'ended', outcome: 'proposed' },
 ];
 
 describe('the agent in the app', () => {
@@ -104,6 +117,55 @@ describe('the agent in the app', () => {
 
     expect(await screen.findByText('Discarded')).toBeInTheDocument();
     expect(readPostedBody('/api/agent/discard')).toStrictEqual({ at: RUN_AT });
+  });
+
+  it('applies a commanded batch and shows each item’s written labels on the chart', async () => {
+    const user = userEvent.setup();
+    stubFetch((path) => {
+      if (path === '/api/agent/run') return Promise.resolve(streamEvents(COMMANDED_RUN));
+      if (path === '/api/scores/batch') {
+        return Promise.resolve(
+          Response.json({
+            outcomes: [{ kind: 'written', itemKey: ITEM_KEY, scores: {}, labels: ['feature', 'urgency:critical'] }],
+          }),
+        );
+      }
+      return Promise.resolve(Response.json(WITH_AGENT));
+    });
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+    await user.click(screen.getByRole('button', { name: 'Suggest urgency changes' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Apply changes' }));
+
+    expect(await screen.findByText(/^Applied to 1 of 1 item/)).toBeInTheDocument();
+    expect(readPostedBody('/api/scores/batch')).toStrictEqual({
+      entries: [{ itemKey: ITEM_KEY, scores: { urgency: 'critical' } }],
+    });
+    await user.click(screen.getByRole('button', { name: /Medium → Critical urgency/ }));
+    const urgency = screen.getByRole('radiogroup', { name: 'Urgency' });
+    expect(within(urgency).getByRole('radio', { name: 'Critical' })).toBeChecked();
+  });
+
+  it('reports a batch that the host refuses and keeps offering Apply', async () => {
+    const user = userEvent.setup();
+    stubFetch((path) => {
+      if (path === '/api/agent/run') return Promise.resolve(streamEvents(COMMANDED_RUN));
+      if (path === '/api/scores/batch') {
+        return Promise.resolve(Response.json({ error: 'an item appears more than once' }, { status: 400 }));
+      }
+      return Promise.resolve(Response.json(WITH_AGENT));
+    });
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Agent' }));
+    await user.click(screen.getByRole('button', { name: 'Suggest urgency changes' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Apply changes' }));
+
+    expect(
+      await screen.findByText(/^Not applied: an item appears more than once\. Nothing changed\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply changes' })).toBeEnabled();
   });
 
   it('cancels the run in progress and applies the scores that the host restored', async () => {

@@ -13,6 +13,14 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import type { ItemsCache } from './items-cache.ts';
 
+/**
+ * The HTTP answer to an author's write: the item's resulting scores, and its labels when the host wrote them, or the
+ * error, with the labels that a write left when the store failed after it.
+ */
+export type AuthorWriteAnswer =
+  | { status: 200; body: { itemKey: string; scores: ItemScores; labels?: string[] } }
+  | { status: 400 | 500 | 502; body: { error: string; labels?: string[] } };
+
 /** What a host needs to answer an author's write. */
 export interface AuthorWriteContext {
   items: ItemsCache;
@@ -36,7 +44,7 @@ export async function clearAuthorScores(
   { items, labelWriter, store, userId }: AuthorWriteContext,
   itemKey: string,
   fields: readonly ScoreField[],
-): Promise<{ status: number; body: unknown }> {
+): Promise<AuthorWriteAnswer> {
   const levels: LabelLevels = {
     ...(fields.includes('urgency') && { urgency: null }),
     ...(fields.includes('value') && { value: null }),
@@ -51,6 +59,11 @@ export async function clearAuthorScores(
   return saveAfterLabelWrite(items, itemKey, result.labels, () => store.clearScores(userId, itemKey, fields));
 }
 
+/** Returns the urgency, value, and effort of `scores` as the levels that a label write sets. */
+export function readLevels(scores: ItemScores): LabelLevels {
+  return { urgency: scores.urgency?.score, value: scores.value?.score, effort: scores.effort?.score };
+}
+
 /**
  * Writes an author's change and returns the HTTP answer. Where the host writes labels, the urgency, value, and effort
  * that `apply` gives the item go to its labels first, so that a refused label write leaves the store untouched; the
@@ -60,7 +73,7 @@ export async function writeAuthorChange(
   { items, labelWriter, store, userId }: AuthorWriteContext,
   itemKey: string,
   { apply, write }: { apply: (stored: ItemScores | undefined) => ItemScores; write: () => Promise<ItemScores> },
-): Promise<{ status: number; body: unknown }> {
+): Promise<AuthorWriteAnswer> {
   const state = labelWriter ? await store.readUserState(userId) : undefined;
   const result: LabelWriteResult =
     labelWriter && state
@@ -87,11 +100,6 @@ const LABELLED_FIELDS: readonly ScoreField[] = ['urgency', 'value', 'effort'];
 type LabelWriteResult =
   { kind: 'none' } | { kind: 'refused'; status: 400 | 502; error: string } | { kind: 'written'; labels: string[] };
 
-/** Returns the urgency, value, and effort of `scores` as the levels that a label write sets. */
-function readLevels(scores: ItemScores): LabelLevels {
-  return { urgency: scores.urgency?.score, value: scores.value?.score, effort: scores.effort?.score };
-}
-
 /**
  * Patches the cached item with the labels that a label write left, then runs `save` and answers with the item's
  * resulting scores and labels, or with 500 when `save` fails after the labels changed.
@@ -101,14 +109,17 @@ async function saveAfterLabelWrite(
   itemKey: string,
   labels: string[],
   save: () => Promise<ItemScores>,
-): Promise<{ status: number; body: unknown }> {
+): Promise<AuthorWriteAnswer> {
   items.patchItem(itemKey, { labels });
   try {
     const scores = await save();
     return { status: 200, body: { itemKey, scores, labels } };
   } catch (error) {
     const reason = describeError(error);
-    return { status: 500, body: { error: `the labels changed at GitHub, but the score was not saved: ${reason}` } };
+    return {
+      status: 500,
+      body: { error: `the labels changed at GitHub, but the score was not saved: ${reason}`, labels },
+    };
   }
 }
 

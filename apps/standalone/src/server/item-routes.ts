@@ -18,6 +18,8 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import type { ItemsResponse, RepoReadsResponse } from '#src/shared/items-response.ts';
 import {
+  batchScoresRequestSchema,
+  type BatchScoresResponse,
   clearRequestSchema,
   compactScores,
   keepRequestSchema,
@@ -29,11 +31,12 @@ import {
 import { resolveFirstLoadRepos } from './first-load-repos.ts';
 import { readRequest, sendJson } from './http-json.ts';
 import type { ItemsCache, ItemsRead, RepoRead } from './items-cache.ts';
-import { clearAuthorScores, type LabelWriter, writeAuthorChange } from './label-write.ts';
+import { type AuthorWriteAnswer, clearAuthorScores, type LabelWriter, writeAuthorChange } from './label-write.ts';
 import type { RouteTable } from './route-table.ts';
 import { describeCollections } from './settings-routes.ts';
 import { writeStatusAtSource } from './status-write.ts';
 
+export const BATCH_SCORES_PATH = '/api/scores/batch';
 export const CLEAR_SCORES_PATH = '/api/scores/clear';
 export const ITEMS_PATH = '/api/items';
 export const ITEMS_READ_PATH = '/api/items/read';
@@ -75,6 +78,25 @@ export function createItemRoutes({
   const statusWrites = { items: itemsCache, store, userId };
 
   const routes: RouteTable = {
+    [BATCH_SCORES_PATH]: {
+      method: 'POST',
+      handle: async (request, response) => {
+        const body = await readRequest(request, response, batchScoresRequestSchema);
+        if (!body) return;
+        const at = now().toISOString();
+        const outcomes: BatchScoresResponse['outcomes'] = [];
+        // Write one item at a time, so that each outcome follows its request and GitHub sees one write at once.
+        for (const entry of body.entries) {
+          const changed = compactScores(entry.scores);
+          const answer = await writeAuthorChange(authorWrites, entry.itemKey, {
+            apply: (stored) => applyScoreWrite(stored, changed, 'author', at),
+            write: () => store.writeScores(userId, entry.itemKey, changed, 'author', at),
+          });
+          outcomes.push(describeOutcome(entry.itemKey, answer));
+        }
+        sendJson(response, 200, { outcomes });
+      },
+    },
     [CLEAR_SCORES_PATH]: {
       method: 'POST',
       handle: async (request, response) => {
@@ -236,6 +258,13 @@ export function createItemRoutes({
 }
 
 // region | Helpers
+/** Returns an item's outcome in a batch from the answer to its write. */
+function describeOutcome(itemKey: string, answer: AuthorWriteAnswer): BatchScoresResponse['outcomes'][number] {
+  const { labels } = answer.body;
+  if (answer.status === 200) return { kind: 'written', itemKey, scores: answer.body.scores, ...(labels && { labels }) };
+  return { kind: 'refused', itemKey, error: answer.body.error, ...(labels && { labels }) };
+}
+
 /** Returns the result of a read of the issues, or answers 502 and resolves to `undefined`. */
 async function readItems<T>(read: () => Promise<T>, response: ServerResponse): Promise<T | undefined> {
   try {

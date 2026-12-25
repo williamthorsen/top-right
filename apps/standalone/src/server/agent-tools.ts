@@ -9,16 +9,27 @@ import { scoresRequestSchema } from '#src/shared/write-requests.ts';
 
 import { TOOL_SERVER_NAME } from './agent-profile.ts';
 import type { ItemsCache } from './items-cache.ts';
-import { type ScoreChange, submitScoreBatch } from './score-batch.ts';
+import { type CommandedEntry, planCommandedBatch, type ScoreChange, submitScoreBatch } from './score-batch.ts';
 
 /** A change that the agent suggested, with the reason that it gave for the item. */
 export interface SuggestedChange extends ScoreChange {
   reason: string;
 }
 
+/** A batch of scores that the author commanded, which the author confirms before anything is written. */
+export interface CommandedBatch {
+  reason: string;
+  entries: CommandedEntry[];
+  changes: ScoreChange[];
+}
+
 /** What the tools of one run read, where they write, and whom they tell about a suggestion. */
 export interface AgentToolsOptions {
+  /** Whether the host writes the author's urgency, value, and effort to labels. */
+  hasLabelWriter: boolean;
   items: ItemsCache;
+  /** Receives each batch that the author commanded, which nothing has written yet. */
+  onCommanded: (batch: CommandedBatch) => void;
   /** The configured repositories, as `owner/name`. */
   repos: readonly string[];
   store: Store;
@@ -28,6 +39,11 @@ export interface AgentToolsOptions {
   /** Receives each accepted batch's changes and the resulting scores of each item that it wrote. */
   onSuggested: (changes: SuggestedChange[], scores: Record<string, ItemScores>) => void;
 }
+
+const applyScoresInputSchema = z.object({
+  changes: z.array(scoresRequestSchema).min(1),
+  reason: z.string().trim().min(1).describe('The author’s instruction that the batch carries out, in one sentence.'),
+});
 
 const listItemsInputSchema = z.object({
   repos: z.array(z.string()).optional().describe('The repositories to read, as owner/name; every one when omitted.'),
@@ -45,16 +61,41 @@ const suggestScoresInputSchema = z.object({
 });
 
 /**
- * Returns the host's MCP server for one run: two tools that read the items that the host has read, and
- * `suggest_scores`, which records the agent's scores for the author's review. No tool writes to the source.
+ * Returns the host's MCP server for one run: two tools that read the items that the host has read, `suggest_scores`,
+ * which records the agent's scores for the author's review, and `apply_scores`, which proposes scores that the author
+ * stated for the author to confirm. No tool writes to the source.
  */
 export function createAgentTools(options: AgentToolsOptions): ToolServer {
   return { name: TOOL_SERVER_NAME, createServer: () => buildAgentToolServer(options) };
 }
 
-/** Returns a fresh MCP server with the run's three tools registered. */
+/** Returns a fresh MCP server with the run's four tools registered. */
 export function buildAgentToolServer(options: AgentToolsOptions): McpServer {
   const server = new McpServer({ name: TOOL_SERVER_NAME, version: '1.0.0' });
+  server.registerTool(
+    'apply_scores',
+    {
+      description:
+        'Proposes scores that the author’s instruction states outright, such as a level for every sub-issue of an item. The author confirms the batch in the page before anything changes. Refuses the whole batch on any problem, naming each.',
+      inputSchema: applyScoresInputSchema,
+    },
+    async ({ changes, reason }) => {
+      const plan = await planCommandedBatch(options.store, options.userId, await readOpenItems(options), changes, {
+        hasLabelWriter: options.hasLabelWriter,
+      });
+      if (plan.kind === 'invalid') {
+        return toError(`The batch is refused, and nothing was proposed:\n${plan.problems.join('\n')}`);
+      }
+      if (plan.entries.length === 0) {
+        return toText({ proposed: 0, note: 'Every item already holds these scores, so there is nothing to confirm.' });
+      }
+      options.onCommanded({ reason, entries: plan.entries, changes: plan.changes });
+      return toText({
+        proposed: plan.entries.length,
+        note: 'The author confirms the batch in the page; nothing has changed yet.',
+      });
+    },
+  );
   server.registerTool(
     'list_repos',
     { description: 'Lists the configured repositories with their count of open items and newest item’s date.' },

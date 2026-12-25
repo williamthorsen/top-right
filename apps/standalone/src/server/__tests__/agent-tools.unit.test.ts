@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createMemoryStore } from '#src/test-utils/memory-store.ts';
 
-import { buildAgentToolServer, createAgentTools, type SuggestedChange } from '../agent-tools.ts';
+import { buildAgentToolServer, type CommandedBatch, createAgentTools, type SuggestedChange } from '../agent-tools.ts';
 import { createItemsCache } from '../items-cache.ts';
 import { connectToolClient } from '../test-utils/tool-client.ts';
 
@@ -23,7 +23,7 @@ const CLOSED = buildItem(3, { state: 'closed' });
 
 describe(createAgentTools, () => {
   it('names the server as the permission policy expects', () => {
-    expect(createAgentTools(buildOptions(createMemoryStore(), [])).name).toBe('topright');
+    expect(createAgentTools(buildOptions(createMemoryStore(), [], [])).name).toBe('topright');
   });
 
   it('lists each configured repository with its open count and newest item', async () => {
@@ -138,6 +138,58 @@ describe(createAgentTools, () => {
     expect(answer.text).toContain('no label is mapped to urgency critical');
     expect(answer.text).toContain(`${REPO}#1 appears more than once`);
   });
+  it('proposes a commanded batch with each label change, writing nothing', async () => {
+    const { batches, callTool, store } = await setUp();
+
+    const answer = await callTool('apply_scores', {
+      changes: [
+        { itemKey: `${REPO}#1`, scores: { urgency: 'critical' } },
+        { itemKey: `${REPO}#2`, scores: { urgency: 'high' } },
+      ],
+      reason: 'Set the urgency of every child of #1 to critical',
+    });
+
+    expect(answer).toMatchObject({ isError: false, json: { proposed: 1 } });
+    expect(batches).toStrictEqual([
+      {
+        reason: 'Set the urgency of every child of #1 to critical',
+        entries: [
+          {
+            itemKey: `${REPO}#1`,
+            scores: { urgency: 'critical' },
+            labels: { add: ['urgency:critical'], remove: [] },
+          },
+        ],
+        changes: [{ itemKey: `${REPO}#1`, field: 'urgency', from: undefined, to: 'critical' }],
+      },
+    ]);
+    expect(store.state.scores).toStrictEqual({});
+  });
+
+  it('proposes nothing when every item already holds the commanded scores', async () => {
+    const { batches, callTool } = await setUp();
+
+    const answer = await callTool('apply_scores', {
+      changes: [{ itemKey: `${REPO}#2`, scores: { urgency: 'high' } }],
+      reason: 'Keep #2 high',
+    });
+
+    expect(answer).toMatchObject({ isError: false, json: { proposed: 0 } });
+    expect(batches).toStrictEqual([]);
+  });
+
+  it('refuses a commanded batch that names a closed item, proposing nothing', async () => {
+    const { batches, callTool } = await setUp();
+
+    const answer = await callTool('apply_scores', {
+      changes: [{ itemKey: `${REPO}#3`, scores: { urgency: 'high' } }],
+      reason: 'Raise #3',
+    });
+
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain(`${REPO}#3 is not an open issue of a configured repository`);
+    expect(batches).toStrictEqual([]);
+  });
 });
 
 // region | Helpers
@@ -162,12 +214,20 @@ function buildRef(number: number): WorkItem['relations'][number]['ref'] {
   return { repo, number, title, url, state };
 }
 
-/** Returns the tools' options over `store` and the three items, recording each suggestion in `suggestions`. */
+/**
+ * Returns the tools' options over `store` and the three items on a host that writes labels, recording each suggestion
+ * in `suggestions` and each commanded batch in `batches`.
+ */
 function buildOptions(
   store: ReturnType<typeof createMemoryStore>,
   suggestions: { changes: SuggestedChange[]; scores: Record<string, ItemScores> }[],
+  batches: CommandedBatch[],
 ) {
   return {
+    hasLabelWriter: true,
+    onCommanded: (batch: CommandedBatch) => {
+      batches.push(batch);
+    },
     items: createItemsCache({ loadRepo: (repo) => Promise.resolve(repo === REPO ? [EPIC, CHILD, CLOSED] : []) }),
     repos: [REPO, OTHER_REPO],
     store,
@@ -179,11 +239,12 @@ function buildOptions(
   };
 }
 
-/** Connects a client to the tools over a memory store and the three items, recording each suggestion. */
+/** Connects a client to the tools over a memory store and the three items, recording each suggestion and batch. */
 async function setUp(initial: Parameters<typeof createMemoryStore>[0] = {}) {
   const store = createMemoryStore(initial);
   const suggestions: { changes: SuggestedChange[]; scores: Record<string, ItemScores> }[] = [];
-  const callTool = await connectToolClient(buildAgentToolServer(buildOptions(store, suggestions)));
-  return { callTool, store, suggestions };
+  const batches: CommandedBatch[] = [];
+  const callTool = await connectToolClient(buildAgentToolServer(buildOptions(store, suggestions, batches)));
+  return { batches, callTool, store, suggestions };
 }
 // endregion | Helpers

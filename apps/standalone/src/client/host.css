@@ -373,6 +373,19 @@ body {
   color: var(--tr-danger);
 }
 
+.host-agent-apply {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.host-helper {
+  margin: 0;
+  color: var(--host-ink-2);
+  font-size: 12px;
+}
+
 .host-agent-compose {
   display: flex;
   flex-direction: column;

@@ -34,6 +34,11 @@ export interface ItemWrites {
   clearScores: (itemKey: string, fields: readonly ScoreField[]) => void;
   keepScores: (itemKey: string) => void;
   changeStatus: (itemKey: string, status: OpenStatus, sourceState: 'closed' | 'open') => void;
+  /** Applies what the host wrote for an item outside these writes: its resulting scores, its labels, or both. */
+  applyWrittenItem: (
+    itemKey: string,
+    written: { scores?: ItemScores | undefined; labels?: string[] | undefined },
+  ) => void;
   /** Returns the count of writes at the source so far, which marks the start of a read. */
   countWrites: () => number;
   /** Returns the patches written after write `since`, and forgets the earlier ones for `repos`, which a read covers. */
@@ -78,13 +83,27 @@ export function useItemWrites(
   }
 
   /** Applies the fields that a write at the source changed, and keeps them for a refresh that read before the write. */
-  function applyPatch(itemKey: string, patch: ItemPatch): void {
-    if (patch.labels === undefined && patch.sourceStatus === undefined) return;
-    itemWriteCount.current += 1;
-    const merged = { ...itemWrites.current.get(itemKey)?.patch, ...patch };
-    itemWrites.current.set(itemKey, { patch: merged, sequence: itemWriteCount.current });
-    patchItems(new Map([[itemKey, patch]]));
-  }
+  const applyPatch = useCallback(
+    (itemKey: string, patch: ItemPatch) => {
+      if (patch.labels === undefined && patch.sourceStatus === undefined) return;
+      itemWriteCount.current += 1;
+      const merged = { ...itemWrites.current.get(itemKey)?.patch, ...patch };
+      itemWrites.current.set(itemKey, { patch: merged, sequence: itemWriteCount.current });
+      patchItems(new Map([[itemKey, patch]]));
+    },
+    [patchItems],
+  );
+
+  const applyWrittenItem = useCallback(
+    (
+      itemKey: string,
+      { scores: written, labels }: { scores?: ItemScores | undefined; labels?: string[] | undefined },
+    ) => {
+      if (labels) applyPatch(itemKey, { labels });
+      if (written) setScores((current) => ({ ...current, [itemKey]: written }));
+    },
+    [applyPatch],
+  );
 
   /** Applies `optimistic` to an item's scores and posts the write; a failure restores the scores and calls `undo`. */
   function writeScores(write: ScoreWrite): void {
@@ -176,6 +195,7 @@ export function useItemWrites(
     clearScores,
     keepScores,
     changeStatus,
+    applyWrittenItem,
     countWrites,
     takeNewerPatches,
   };

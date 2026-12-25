@@ -1,7 +1,8 @@
-import { LEVEL_NAMES } from '@top-right/chart';
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react';
 
+import { Elapsed, formatChange, WarningIcon } from './agent-panel-parts.tsx';
 import { AGENT_STARTERS } from './agent-starters.ts';
+import { BatchEntry } from './BatchEntry.tsx';
 import type { AgentConversation, AgentRun, SuggestedChange } from './useAgentRun.ts';
 
 /** The id of the panel, which the header's toggle controls. */
@@ -23,8 +24,6 @@ export interface AgentPanelProps {
   /** The header's toggle, to which Escape returns focus. */
   toggleRef: RefObject<HTMLButtonElement | null>;
 }
-
-const LEVEL_NAME_OF = new Map<unknown, string>(Object.entries(LEVEL_NAMES));
 
 /**
  * The panel in which the author instructs the agent: the starters, the conversation with each run's progress and
@@ -187,31 +186,19 @@ function RunEntry({
           {run.isDiscarded ? <p className="host-agent-note">Discarded</p> : null}
         </div>
       ) : null}
+      {run.batches.map((entry) => (
+        <BatchEntry
+          canApply={run.outcome !== undefined && run.outcome !== 'cancelled' && run.outcome !== 'failed'}
+          describeItem={describeItem}
+          entry={entry}
+          key={entry.batch.id}
+          onApply={() => conversation.apply(run.id, entry.batch.id)}
+          onSelectItem={onSelectItem}
+        />
+      ))}
       <Outcome run={run} />
     </li>
   );
-}
-
-/** The seconds since the run started, updated each second. */
-function Elapsed({ startedAt }: { startedAt: number }): ReactElement {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return <span className="host-agent-note">{Math.max(0, Math.round((now - startedAt) / 1000))} s</span>;
-}
-
-/** Returns the change as the author reads it, such as `High → Critical urgency`. */
-function formatChange({ field, from, to }: SuggestedChange): string {
-  return `${formatScore(field, from)} → ${formatScore(field, to)} ${field}`;
-}
-
-/** Returns a score as the pane names it: a level's name, a progress as a percentage, or an effort's points. */
-function formatScore(field: SuggestedChange['field'], value: string | number | undefined): string {
-  if (value === undefined) return 'Unscored';
-  if (field === 'progress' && typeof value === 'number') return `${Math.round(value * 100)} %`;
-  return LEVEL_NAME_OF.get(value) ?? String(value);
 }
 
 /** The run's outcome, unless its answer or its suggestions already state it. */
@@ -224,10 +211,7 @@ function Outcome({ run }: { run: AgentRun }): ReactElement | null {
     case 'failed':
       return (
         <p className="host-agent-failure" role="alert">
-          <svg aria-hidden="true" height="14" viewBox="0 0 16 16" width="14">
-            <path d="M8 1 15 14H1Z" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
-            <path d="M8 6v4M8 11.5v1" stroke="currentColor" strokeWidth="1.5" />
-          </svg>
+          <WarningIcon />
           Failed: {run.failure ?? 'the agent stopped'}
         </p>
       );

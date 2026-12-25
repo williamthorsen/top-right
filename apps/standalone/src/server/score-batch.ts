@@ -19,12 +19,29 @@ import { z } from 'zod';
 
 import { compactScores, scoresRequestSchema } from '#src/shared/write-requests.ts';
 
+import { readLevels } from './label-write.ts';
+
 /** One entry of a score batch: the scores that the agent writes for one item, with why it chose them. */
 export interface BatchEntry {
   itemKey: string;
   scores: Scores;
   reason?: string;
 }
+
+/** The labels that a write adds to an item and removes from it. */
+export interface LabelChange {
+  add: string[];
+  remove: string[];
+}
+
+/** An entry of a commanded batch, with its label change where the host writes labels. */
+export interface CommandedEntry extends BatchEntry {
+  labels?: LabelChange;
+}
+
+/** A planned commanded batch: the problems that refuse it, or its entries and the changes that writing them makes. */
+export type CommandedPlan =
+  { kind: 'invalid'; problems: string[] } | { kind: 'valid'; entries: CommandedEntry[]; changes: ScoreChange[] };
 
 /** A parsed batch, or the problems that refuse it. */
 export type BatchParse = { kind: 'invalid'; problems: string[] } | { kind: 'valid'; entries: BatchEntry[] };
@@ -109,6 +126,44 @@ export function parseScoreBatch(json: unknown, { openKeys, mapping }: BatchLimit
 }
 
 /**
+ * Plans `json` as a batch of scores that the author commanded for the open `items`, without writing it. Each level that
+ * a label or an author score already holds is dropped. A field that an agent's pending score holds is kept, because the
+ * author's write settles it, and its change is reported from the score that the pending score replaced, or from the
+ * pending score when the author restates that level. Where `hasLabelWriter`, each entry also states the labels that
+ * writing it as the author adds to the item and removes from it.
+ */
+export async function planCommandedBatch(
+  store: Store,
+  userId: string,
+  items: readonly WorkItem[],
+  json: unknown,
+  { hasLabelWriter }: { hasLabelWriter: boolean },
+): Promise<CommandedPlan> {
+  const { scores, scoreLabelMapping } = await store.readUserState(userId);
+  const mapping = scoreLabelMapping ?? DEFAULT_SCORE_LABEL_MAPPING;
+  const itemsByKey = new Map(items.map((item) => [formatItemKey(item), item]));
+  const batch = parseScoreBatch(json, { openKeys: new Set(itemsByKey.keys()), mapping });
+  if (batch.kind === 'invalid') return batch;
+  const entries: CommandedEntry[] = [];
+  const changes: ScoreChange[] = [];
+  for (const { itemKey, scores: values } of batch.entries) {
+    const labels = itemsByKey.get(itemKey)?.labels ?? [];
+    const resolved = resolveItemScores(scores[itemKey], labels, mapping);
+    const commanded = omitHeldValues(values, readSettledScores(resolved));
+    const origins = readChangeOrigins(resolved, commanded);
+    const fieldChanges = SCORE_FIELDS.flatMap(
+      (field) => planFieldChange(itemKey, field, origins[field], commanded[field]) ?? [],
+    );
+    if (fieldChanges.length === 0) continue;
+    changes.push(...fieldChanges);
+    const after = applyScoreWrite(scores[itemKey], commanded, 'author', '');
+    const labelChange = hasLabelWriter ? planItemLabelChange(labels, after, mapping) : undefined;
+    entries.push({ itemKey, scores: commanded, ...(labelChange && { labels: labelChange }) });
+  }
+  return { kind: 'valid', entries, changes };
+}
+
+/**
  * Returns the field changes that writing `entries` as the agent at `at` makes to the stored `scores`, each reported
  * from the score that the item resolves to in `resolved`, a label's level included.
  */
@@ -175,6 +230,71 @@ export async function writeScoreBatch(
 }
 
 // region | Helpers
+interface ResolvedEntry<T> {
+  score: T;
+  by: 'agent' | 'author' | 'label';
+  previous?: T;
+}
+
+/** Returns the values of `values` that differ from the ones in `held`. */
+function omitHeldValues(values: Scores, held: Scores): Scores {
+  return compactScores({
+    urgency: values.urgency === held.urgency ? undefined : values.urgency,
+    value: values.value === held.value ? undefined : values.value,
+    effort: values.effort === held.effort ? undefined : values.effort,
+    progress: values.progress === held.progress ? undefined : values.progress,
+  });
+}
+
+/**
+ * Returns the labels that writing `after` adds to an item with `labels` and removes from it, leaving out an addition
+ * that the item already has and a removal that it lacks.
+ */
+function planItemLabelChange(
+  labels: readonly string[],
+  after: ItemScores,
+  mapping: ScoreLabelMapping,
+): LabelChange | undefined {
+  const plan = planLabelChange(readLevels(after), mapping);
+  if (plan.kind === 'refused') return undefined;
+  const present = new Set(labels.map((label) => label.toLowerCase()));
+  return {
+    add: plan.add.filter((label) => !present.has(label.toLowerCase())),
+    remove: plan.remove.filter((label) => present.has(label.toLowerCase())),
+  };
+}
+
+/** Returns the level from which writing `to` over a resolved entry is reported. */
+function readChangeOrigin<T>(entry: ResolvedEntry<T> | undefined, to: T | undefined): T | undefined {
+  if (entry?.by !== 'agent') return entry?.score;
+  return entry.previous === to ? entry.score : entry.previous;
+}
+
+/** Returns, for each field of `commanded`, the level from which its change is reported. */
+function readChangeOrigins(resolved: ResolvedItemScores, commanded: Scores): Scores {
+  return compactScores({
+    urgency: readChangeOrigin(resolved.urgency, commanded.urgency),
+    value: readChangeOrigin(resolved.value, commanded.value),
+    effort: readChangeOrigin(resolved.effort, commanded.effort),
+    progress: readChangeOrigin(resolved.progress, commanded.progress),
+  });
+}
+
+/** Returns the score that a label or the author holds in each field, omitting a field that an agent's score holds. */
+function readSettledScores(resolved: ResolvedItemScores): Scores {
+  return compactScores({
+    urgency: readSettledScore(resolved.urgency),
+    value: readSettledScore(resolved.value),
+    effort: readSettledScore(resolved.effort),
+    progress: readSettledScore(resolved.progress),
+  });
+}
+
+/** Returns the score of a resolved entry that a label or the author holds. */
+function readSettledScore<T>(entry: ResolvedEntry<T> | undefined): T | undefined {
+  return entry?.by === 'agent' ? undefined : entry?.score;
+}
+
 function planFieldChange<F extends ScoreField>(
   itemKey: string,
   field: F,

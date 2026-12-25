@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AGENT_STARTERS } from '../agent-starters.ts';
 import { AgentPanel } from '../AgentPanel.tsx';
 import { setUpAppEnvironment } from '../test-utils/app-environment.ts';
-import type { AgentConversation, AgentRun } from '../useAgentRun.ts';
+import type { AgentBatch, AgentConversation, AgentRun } from '../useAgentRun.ts';
 
 setUpAppEnvironment();
 
@@ -93,6 +93,62 @@ describe(AgentPanel, () => {
     expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
   });
 
+  it('lists a commanded batch with each change and label, and applies it once the run has ended', async () => {
+    const user = userEvent.setup();
+    const { conversation, onSelectItem } = renderPanel([buildRun({ outcome: 'proposed', batches: [buildBatch()] })]);
+
+    const row = screen.getByRole('button', { name: /T12 Score items/ });
+    expect(row).toHaveTextContent('Medium → Critical urgency');
+    expect(row).toHaveTextContent('Adds urgency:critical; removes urgency:medium');
+    expect(screen.getByText('Raise the children of #11')).toBeInTheDocument();
+    const apply = screen.getByRole('button', { name: 'Apply changes' });
+    expect(apply).toHaveAccessibleDescription(
+      'Saves each change as a reviewed score and updates the labels at GitHub.',
+    );
+    await user.click(row);
+    await user.click(apply);
+
+    expect(onSelectItem).toHaveBeenCalledWith(ITEM_KEY);
+    expect(conversation.apply).toHaveBeenCalledWith(1, 1);
+  });
+
+  it.each([{ outcome: undefined }, { outcome: 'cancelled' as const }, { outcome: 'failed' as const }])(
+    'offers no Apply on a run whose outcome is $outcome',
+    ({ outcome }) => {
+      renderPanel([buildRun({ outcome, batches: [buildBatch()] })], { isRunning: outcome === undefined });
+
+      expect(screen.queryByRole('button', { name: 'Apply changes' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('reports an applied batch’s count and each refused item’s reason', () => {
+    renderPanel([
+      buildRun({
+        outcome: 'proposed',
+        batches: [
+          buildBatch({
+            state: 'applied',
+            seconds: 2,
+            outcomes: [{ kind: 'refused', itemKey: ITEM_KEY, error: 'label urgency:critical does not exist' }],
+          }),
+        ],
+      }),
+    ]);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Applied to 0 of 1 item in 2 s');
+    expect(screen.getByRole('button', { name: /T12 Score items/ })).toHaveTextContent(
+      'Not applied: label urgency:critical does not exist',
+    );
+    expect(screen.queryByRole('button', { name: 'Apply changes' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Apply after a failed attempt, with the failure', () => {
+    renderPanel([buildRun({ outcome: 'proposed', batches: [buildBatch({ failure: 'Not applied: offline.' })] })]);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Not applied: offline.');
+    expect(screen.getByRole('button', { name: 'Apply changes' })).toBeEnabled();
+  });
+
   it('returns focus to the toggle on Escape', async () => {
     const user = userEvent.setup();
     renderPanel([]);
@@ -105,6 +161,26 @@ describe(AgentPanel, () => {
 });
 
 // region | Helpers
+/** Returns a pending batch that raises item 12's urgency from medium to critical, with `overrides` applied. */
+function buildBatch(overrides: Partial<AgentBatch> = {}): AgentBatch {
+  return {
+    batch: {
+      type: 'commanded',
+      id: 1,
+      reason: 'Raise the children of #11',
+      entries: [{ itemKey: ITEM_KEY, scores: { urgency: 'critical' } }],
+      changes: [{ itemKey: ITEM_KEY, field: 'urgency', from: 'medium', to: 'critical' }],
+      labels: { [ITEM_KEY]: { add: ['urgency:critical'], remove: ['urgency:medium'] } },
+    },
+    state: 'pending',
+    appliedAt: undefined,
+    seconds: undefined,
+    outcomes: [],
+    failure: undefined,
+    ...overrides,
+  };
+}
+
 /** Returns a run of a prompt with `overrides` applied. */
 function buildRun(overrides: Partial<AgentRun> = {}): AgentRun {
   return {
@@ -115,6 +191,7 @@ function buildRun(overrides: Partial<AgentRun> = {}): AgentRun {
     activity: undefined,
     message: '',
     suggestions: [],
+    batches: [],
     outcome: undefined,
     failure: undefined,
     isDiscarded: false,
@@ -130,6 +207,7 @@ function renderPanel(runs: AgentRun[], { isRunning = false } = {}) {
     start: vi.fn<AgentConversation['start']>(),
     cancel: vi.fn<AgentConversation['cancel']>(),
     discard: vi.fn<AgentConversation['discard']>(),
+    apply: vi.fn<AgentConversation['apply']>(),
   };
   const onSelectItem = vi.fn<(itemKey: string) => void>();
   const toggleRef = createRef<HTMLButtonElement>();
