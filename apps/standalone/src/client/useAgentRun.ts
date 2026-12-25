@@ -318,7 +318,9 @@ function listShownRepos(binding: RepoFilterBinding | undefined): string[] | unde
   return shown && [...shown];
 }
 
-/** Restores the selection from before the run while the run's selection is still the chart's, and returns the filter. */
+/**
+ * Restores the selection from before the run while the run's selection is still the chart's, and returns the filter.
+ */
 function restoreFilter(binding: RepoFilterBinding | undefined, filter: AgentFilter): AgentFilter {
   if (binding === undefined || filter.applied === undefined || binding.scope !== filter.applied) return filter;
   binding.setScope(filter.before);
