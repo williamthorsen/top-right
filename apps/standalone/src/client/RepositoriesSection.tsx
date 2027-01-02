@@ -30,16 +30,16 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
   const [isEditing, setIsEditing] = useState(false);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
-  const removeButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const focusTarget = useRef<FocusTarget>(undefined);
+  const removeButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+  const focusTargetRef = useRef<FocusTarget>(undefined);
 
   // Move focus once the element that an edit targets is rendered; a removed row's button no longer is.
   useEffect(() => {
-    const target = focusTarget.current;
+    const target = focusTargetRef.current;
     if (target === undefined) return;
     const element = findFocusElement(target);
     if (element === null || element === undefined) return;
-    focusTarget.current = undefined;
+    focusTargetRef.current = undefined;
     element.focus();
   });
 
@@ -54,7 +54,7 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     setIsEditing(false);
     if (failure !== undefined) {
       setOutcome({ kind: 'error', message: failure });
-      focusTarget.current = onRefusal;
+      focusTargetRef.current = onRefusal;
       return;
     }
     afterSuccess();
@@ -77,14 +77,14 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     const index = repos.indexOf(repo);
     const neighbour = repos[index + 1] ?? repos[index - 1];
     await edit({ remove: repo }, { kind: 'remove', repo }, () => {
-      focusTarget.current = neighbour === undefined ? { kind: 'add-button' } : { kind: 'remove', repo: neighbour };
+      focusTargetRef.current = neighbour === undefined ? { kind: 'add-button' } : { kind: 'remove', repo: neighbour };
     });
   }
 
   /** Opens the add form and focuses its field. */
   function openForm(): void {
     setIsAdding(true);
-    focusTarget.current = { kind: 'field' };
+    focusTargetRef.current = { kind: 'field' };
   }
 
   /** Closes the add form, clears it, and returns focus to its action. */
@@ -92,14 +92,14 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
     setIsAdding(false);
     setValue('');
     setFieldError(undefined);
-    focusTarget.current = { kind: 'add-button' };
+    focusTargetRef.current = { kind: 'add-button' };
   }
 
   /** Returns the rendered element that `target` names, if it is rendered. */
   function findFocusElement(target: FocusTarget): HTMLElement | null | undefined {
     if (target.kind === 'add-button') return addButtonRef.current;
     if (target.kind === 'field') return fieldRef.current;
-    return removeButtonRefs.current.get(target.repo);
+    return removeButtonsRef.current.get(target.repo);
   }
 
   return (
@@ -125,8 +125,8 @@ export function RepositoriesSection({ repos, configPath, onEdit }: RepositoriesS
               disabled={isEditing}
               onClick={() => void remove(repo)}
               ref={(element) => {
-                if (element === null) removeButtonRefs.current.delete(repo);
-                else removeButtonRefs.current.set(repo, element);
+                if (element === null) removeButtonsRef.current.delete(repo);
+                else removeButtonsRef.current.set(repo, element);
               }}
               type="button"
             >
