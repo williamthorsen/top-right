@@ -28,7 +28,6 @@ const config = defineConfig(
   {
     files: ['**/*.tsx'],
     extends: [await createConfig.react(), await createConfig.jsxA11y()],
-    settings: { react: { version: '19.3' } },
   },
   {
     files: ['**/__tests__/**/*.test.tsx'],
