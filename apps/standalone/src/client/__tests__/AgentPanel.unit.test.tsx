@@ -4,10 +4,12 @@ import { userEvent } from '@testing-library/user-event';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AgentBatch } from '../agent-batch.ts';
+import type { AgentFilter } from '../agent-filter.ts';
 import { AGENT_STARTERS } from '../agent-starters.ts';
 import { AgentPanel } from '../AgentPanel.tsx';
 import { setUpAppEnvironment } from '../test-utils/app-environment.ts';
-import type { AgentBatch, AgentConversation, AgentFilter, AgentRun } from '../useAgentRun.ts';
+import type { AgentConversation, AgentRun } from '../useAgentRun.ts';
 
 setUpAppEnvironment();
 

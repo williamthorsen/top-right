@@ -1,10 +1,10 @@
 import { type ReactElement, useId } from 'react';
 
+import type { AgentBatch, BatchOutcome, CommandedBatch } from './agent-batch.ts';
 import { Elapsed, formatChange, WarningIcon } from './agent-panel-parts.tsx';
 import type { ItemDescription } from './AgentPanel.tsx';
 import { HelperLine } from './HelperLine.tsx';
 import { describeLabelRepair, LabelRepairButton } from './LabelRepairButton.tsx';
-import type { AgentBatch, BatchOutcome, CommandedBatch } from './useAgentRun.ts';
 
 /** Returns how the panel names an item, or undefined for an item that the page has not loaded. */
 type DescribeItem = (itemKey: string) => ItemDescription | undefined;

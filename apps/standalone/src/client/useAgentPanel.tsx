@@ -3,9 +3,10 @@ import { type ReactElement, type RefObject, useRef, useState } from 'react';
 
 import type { ItemsResponse } from '#src/shared/items-response.ts';
 
+import type { RepoFilterBinding } from './agent-filter.ts';
 import { AgentPanel } from './AgentPanel.tsx';
 import type { AgentToggle } from './AppHeader.tsx';
-import { type ItemWritten, type RepoFilterBinding, useAgentRun } from './useAgentRun.ts';
+import { type ItemWritten, useAgentRun } from './useAgentRun.ts';
 
 /** The header's toggle and the panel, both absent until the page knows that the host runs an agent. */
 export interface AgentPanelBinding {
