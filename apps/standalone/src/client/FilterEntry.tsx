@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import type { AgentFilter } from './useAgentRun.ts';
+import type { AgentFilter } from './agent-filter.ts';
 
 /**
  * The repositories that a run asked the chart to show: how many it shows, the agent's reason, the repositories that it

@@ -1,5 +1,5 @@
-import { type Collection, type ItemScores, type RepoScope, resolveShownRepos } from '@top-right/model';
-import { type RefObject, useCallback, useRef, useState } from 'react';
+import type { ItemScores } from '@top-right/model';
+import { useCallback, useRef, useState } from 'react';
 
 import {
   agentDiscardResponseSchema,
@@ -7,69 +7,25 @@ import {
   agentEventSchema,
   type AgentOutcome,
 } from '#src/shared/agent-events.ts';
-import { type BatchScoresResponse, batchScoresResponseSchema, type MissingLabels } from '#src/shared/write-requests.ts';
+import { batchScoresResponseSchema } from '#src/shared/write-requests.ts';
 
+import { type AgentBatch, createBatch, reapplyItem } from './agent-batch.ts';
+import {
+  type AgentFilter,
+  applyFilter,
+  listShownRepos,
+  type RepoFilterBinding,
+  restoreFilter,
+} from './agent-filter.ts';
 import { describeRequestError, HostResponseError, postJson, postStream } from './host-requests.ts';
-import { createMissingLabels } from './missing-labels.ts';
-
-const EMPTY_SCOPE: RepoScope = { collectionIds: new Set(), repos: new Set() };
 
 /** A change that the agent suggested, as the stream reports it. */
 export type SuggestedChange = Extract<AgentEvent, { type: 'suggested' }>['changes'][number];
-
-/** A batch of scores that the author commanded, as the stream reports it. */
-export type CommandedBatch = Extract<AgentEvent, { type: 'commanded' }>;
-
-/** The outcome of one item's write when the author applied a batch. */
-export type BatchOutcome = BatchScoresResponse['outcomes'][number];
-
-/** A commanded batch in the conversation, with how far the author's confirmation has got. */
-export interface AgentBatch {
-  batch: CommandedBatch;
-  state: 'applied' | 'applying' | 'pending';
-  /** When the page posted the batch, in milliseconds since the epoch; undefined until it does. */
-  appliedAt: number | undefined;
-  /** How long the write took, in seconds, once it is applied. */
-  seconds: number | undefined;
-  outcomes: BatchOutcome[];
-  /** Why the last attempt to apply the batch failed. */
-  failure: string | undefined;
-  /** The items whose labels the page is creating before it re-applies them. */
-  reapplying: string[];
-  /** Why the last re-apply of an item failed, by item key. */
-  reapplyFailures: Record<string, string>;
-}
 
 /** What the host wrote for an item: its resulting scores, its labels, or both. */
 export interface ItemWritten {
   scores?: ItemScores | undefined;
   labels?: string[] | undefined;
-}
-
-/** The page's Repos filter, which a run can set, with what resolves it to repositories. */
-export interface RepoFilterBinding {
-  scope: RepoScope | undefined;
-  setScope: (scope: RepoScope) => void;
-  collections: readonly Collection[];
-  /** The configured repositories, as `owner/name`. */
-  repos: readonly string[];
-}
-
-/** The repositories that a run asked the chart to show, and the selection that it replaced. */
-export interface AgentFilter {
-  /** The repositories that the agent asked for, every configured one when `isAll`. */
-  shown: string[];
-  isAll: boolean;
-  /** Why the agent chose them. */
-  reason: string;
-  /** The repositories shown before the run that the agent's selection leaves out. */
-  hidden: string[];
-  /** The selection from before the run's first change. */
-  before: RepoScope;
-  /** The selection that the run set; undefined when the chart already showed what the agent asked for. */
-  applied: RepoScope | undefined;
-  /** Whether Undo, or the run's cancellation or failure, restored `before`. */
-  isUndone: boolean;
 }
 
 /** One prompt in the conversation and what its run has reported so far. */
@@ -323,19 +279,7 @@ function applyEvent(run: AgentRun, event: AgentEvent): AgentRun {
     case 'commanded':
       return {
         ...run,
-        batches: [
-          ...run.batches,
-          {
-            batch: event,
-            state: 'pending',
-            appliedAt: undefined,
-            seconds: undefined,
-            outcomes: [],
-            failure: undefined,
-            reapplying: [],
-            reapplyFailures: {},
-          },
-        ],
+        batches: [...run.batches, createBatch(event)],
       };
     case 'filtered':
       return run;
@@ -344,32 +288,6 @@ function applyEvent(run: AgentRun, event: AgentEvent): AgentRun {
     case 'ended':
       return { ...run, activity: undefined, outcome: event.outcome, failure: event.message };
   }
-}
-
-/**
- * Sets the chart to `repos`, which a run's earlier selection `previous` may already have changed, and returns the run's
- * selection, or `previous` before the issues load; the hidden repositories are measured against the selection from
- * before the run.
- */
-function applyFilter(
-  bindingRef: RefObject<RepoFilterBinding | undefined>,
-  { repos, reason }: { repos: readonly string[]; reason: string },
-  previous: AgentFilter | undefined,
-): AgentFilter | undefined {
-  const binding = bindingRef.current;
-  if (binding === undefined) return previous;
-  const current = binding.scope ?? EMPTY_SCOPE;
-  const before = previous?.before ?? current;
-  const shown = new Set(repos);
-  const isAll = binding.repos.every((repo) => shown.has(repo));
-  const shownBefore = resolveShownRepos(before, binding.collections) ?? new Set(binding.repos);
-  const hidden = [...shownBefore.difference(shown)];
-  const shownNow = resolveShownRepos(current, binding.collections) ?? new Set(binding.repos);
-  const isUnchanged = shownNow.size === shown.size && shown.isSubsetOf(shownNow);
-  if (isUnchanged) return { shown: [...repos], isAll, reason, hidden, before, applied: undefined, isUndone: false };
-  const applied: RepoScope = { collectionIds: new Set(), repos: isAll ? new Set() : shown };
-  setBoundScope(bindingRef, applied);
-  return { shown: [...repos], isAll, reason, hidden, before, applied, isUndone: false };
 }
 
 /** Returns a run of `prompt` that the host has not yet started. */
@@ -388,56 +306,6 @@ function createRun(id: number, prompt: string): AgentRun {
     failure: undefined,
     isDiscarded: false,
   };
-}
-/** Returns the repositories that the chart shows, or undefined for every configured one or before the issues load. */
-function listShownRepos(binding: RepoFilterBinding | undefined): string[] | undefined {
-  if (binding?.scope === undefined) return undefined;
-  const shown = resolveShownRepos(binding.scope, binding.collections);
-  return shown && [...shown];
-}
-
-/**
- * Creates the labels that a batch item lacked, then re-applies the item alone, and resolves to its new outcome, or to
- * why creating the labels or re-applying the item failed.
- */
-async function reapplyItem(
-  request: CommandedBatch['entries'][number],
-  missingLabels: MissingLabels,
-): Promise<{ kind: 'failed'; failure: string } | { kind: 'outcome'; outcome: BatchOutcome }> {
-  try {
-    await createMissingLabels(missingLabels);
-  } catch (error) {
-    return { kind: 'failed', failure: `Labels not created: ${describeRequestError(error)}. Try again.` };
-  }
-  try {
-    const { outcomes } = await postJson('/api/scores/batch', { entries: [request] }, batchScoresResponseSchema);
-    const [outcome] = outcomes;
-    if (outcome === undefined) throw new Error('the host answered without an outcome');
-    return { kind: 'outcome', outcome };
-  } catch (error) {
-    return { kind: 'failed', failure: `Not re-applied: ${describeRequestError(error)}. Try again.` };
-  }
-}
-
-/**
- * Restores the selection from before the run while the run's selection is still the chart's, and returns the filter.
- */
-function restoreFilter(bindingRef: RefObject<RepoFilterBinding | undefined>, filter: AgentFilter): AgentFilter {
-  const scope = bindingRef.current?.scope;
-  if (filter.applied === undefined || scope !== filter.applied) return filter;
-  setBoundScope(bindingRef, filter.before);
-  return { ...filter, isUndone: true };
-}
-
-/**
- * Sets the chart's scope and records it in the binding at once, so that an event read before the page renders again
- * sees it.
- */
-function setBoundScope(bindingRef: RefObject<RepoFilterBinding | undefined>, scope: RepoScope): void {
-  const binding = bindingRef.current;
-  if (binding === undefined) return;
-  binding.setScope(scope);
-  bindingRef.current = { ...binding, scope };
 }
 
 // endregion | Helpers
