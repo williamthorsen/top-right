@@ -59,13 +59,13 @@ export function PaneScores({
 }: PaneScoresProps): ReactElement {
   const status = deriveStatus(item, override);
   const isClosed = item.state === 'closed';
-  const section = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   // The row whose score was just cleared, whose control takes the focus once the row re-renders without its button.
   const [cleared, setCleared] = useState<{ field: ScoreField }>();
 
   useEffect(() => {
     if (!cleared) return;
-    const row = section.current?.querySelector(`[data-field="${CSS.escape(cleared.field)}"]`);
+    const row = sectionRef.current?.querySelector(`[data-field="${CSS.escape(cleared.field)}"]`);
     row?.querySelector<HTMLElement>('[tabindex="0"], input')?.focus();
   }, [cleared]);
 
@@ -78,7 +78,7 @@ export function PaneScores({
   }
 
   return (
-    <section aria-label="Scores" className="tr-scores" ref={section}>
+    <section aria-label="Scores" className="tr-scores" ref={sectionRef}>
       <h3>Scores</h3>
       <div className="tr-score">
         <span className="tr-score-name">Status</span>
@@ -161,13 +161,13 @@ function ProgressRow({
   // A draft is kept only while it belongs to the stored value that it started from, so a new value resets it.
   const [draft, setDraft] = useState<{ from: number | undefined; percent: number }>();
   const percent = draft !== undefined && draft.from === value ? draft.percent : toPercent(value);
-  const input = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const commitChange = useEffectEvent((fraction: number) => onCommit(fraction));
 
   // React's `onChange` fires on every input event, and a write per step would flood the store; the native `change`
   // event fires once, when the user releases the thumb or presses a key.
   useEffect(() => {
-    const element = input.current;
+    const element = inputRef.current;
     function commitOnChange(event: Event): void {
       if (!(event.currentTarget instanceof HTMLInputElement)) return;
       commitChange(Number(event.currentTarget.value) / PERCENT);
@@ -189,7 +189,7 @@ function ProgressRow({
           max={PERCENT}
           min={0}
           onChange={(event) => setDraft({ from: value, percent: Number(event.target.value) })}
-          ref={input}
+          ref={inputRef}
           step={PROGRESS_STEP * PERCENT}
           type="range"
           value={percent}

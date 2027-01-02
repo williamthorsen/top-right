@@ -57,7 +57,7 @@ export function MenuButton({
   className,
 }: MenuButtonProps): ReactElement {
   const menuId = useId();
-  const groupIdPrefix = useId();
+  const groupBaseId = useId();
   const items = entries.flatMap((entry) => (isGroup(entry) ? entry.items : [entry]));
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -166,7 +166,7 @@ export function MenuButton({
     let index = 0;
     return entries.map((entry, entryIndex) => {
       if (!isGroup(entry)) return renderItem(entry, index++, '');
-      const headingId = `${groupIdPrefix}-${entryIndex}`;
+      const headingId = `${groupBaseId}-${entryIndex}`;
       return (
         <div aria-labelledby={headingId} className="tr-menu-group" key={`group:${entry.label}`} role="group">
           <div className="tr-menu-group-label" id={headingId} role="presentation">

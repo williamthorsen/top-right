@@ -89,24 +89,24 @@ export function DetailPane({
 }: DetailPaneProps): ReactElement {
   const titleRef = useRef<HTMLHeadingElement>(null);
   // The activated row unmounts once the pane shows its item, so focus moves to that item's title.
-  const isFocusPending = useRef(false);
+  const isFocusPendingRef = useRef(false);
   const itemKey = item === undefined ? undefined : formatItemKey(item);
   useEffect(() => {
-    if (!isFocusPending.current) return;
-    isFocusPending.current = false;
+    if (!isFocusPendingRef.current) return;
+    isFocusPendingRef.current = false;
     titleRef.current?.focus();
   }, [itemKey]);
 
   const bodyRef = useRef<HTMLDivElement>(null);
-  const shownKey = useRef(itemKey);
-  const fade = useRef<Animation | undefined>(undefined);
+  const shownKeyRef = useRef(itemKey);
+  const fadeRef = useRef<Animation | undefined>(undefined);
   useLayoutEffect(() => {
-    if (itemKey === shownKey.current) return;
-    shownKey.current = itemKey;
-    fade.current?.cancel();
-    fade.current = bodyRef.current ? playItemChange(bodyRef.current) : undefined;
+    if (itemKey === shownKeyRef.current) return;
+    shownKeyRef.current = itemKey;
+    fadeRef.current?.cancel();
+    fadeRef.current = bodyRef.current ? playItemChange(bodyRef.current) : undefined;
   }, [itemKey]);
-  useEffect(() => () => fade.current?.cancel(), []);
+  useEffect(() => () => fadeRef.current?.cancel(), []);
 
   if (!item) {
     return (
@@ -173,7 +173,7 @@ export function DetailPane({
           onSelect={
             onRelationSelect
               ? (key) => {
-                  isFocusPending.current = true;
+                  isFocusPendingRef.current = true;
                   onRelationSelect(key);
                 }
               : undefined

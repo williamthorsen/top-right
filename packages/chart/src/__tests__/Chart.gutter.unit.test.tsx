@@ -75,7 +75,7 @@ describe(Chart, () => {
 /** Renders a chart whose host clears scores as the author asks, starting from one item placed in the matrix. */
 function ClearingHost(): ReactElement {
   const key = `${REPO}#1`;
-  const [scores, setScores] = useState<Record<string, ItemScores>>({ [key]: place(3, 3) });
+  const [scores, setScores] = useState<Record<string, ItemScores>>(() => ({ [key]: place(3, 3) }));
   function clearScores(itemKey: string, fields: readonly ScoreField[]): void {
     setScores((current) => ({ ...current, [itemKey]: clearScoreFields(current[itemKey], fields) }));
   }

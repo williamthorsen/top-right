@@ -32,7 +32,7 @@ export function SegmentedControl<T extends number | string>({
   onChange,
   isReadOnly = false,
 }: SegmentedControlProps<T>): ReactElement {
-  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
+  const buttonsRef = useRef<Array<HTMLButtonElement | null>>([]);
   const checkedIndex = options.findIndex((option) => option.value === value);
   const tabIndex = checkedIndex === -1 ? 0 : checkedIndex;
 
@@ -48,7 +48,7 @@ export function SegmentedControl<T extends number | string>({
       const option = options[next];
       if (!isChoosable(option)) continue;
       onChange(option.value);
-      buttons.current[next]?.focus();
+      buttonsRef.current[next]?.focus();
       return;
     }
   }
@@ -67,7 +67,7 @@ export function SegmentedControl<T extends number | string>({
           }}
           onKeyDown={(event) => moveOnArrow(event, index)}
           ref={(element) => {
-            buttons.current[index] = element;
+            buttonsRef.current[index] = element;
           }}
           role="radio"
           tabIndex={index === tabIndex ? 0 : -1}

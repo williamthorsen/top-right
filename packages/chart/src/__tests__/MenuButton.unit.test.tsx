@@ -81,7 +81,7 @@ describe(MenuButton, () => {
 // region | Helpers
 /** A menu of one ungrouped item and two groups, whose items toggle a checked set. */
 function StatefulMenu({ closesOnChoose }: { closesOnChoose?: boolean }): ReactElement {
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
 
   function buildItem(label: string): MenuButtonItem {
     return {

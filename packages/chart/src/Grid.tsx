@@ -49,7 +49,7 @@ export function Grid({ cellSize }: { cellSize: number }): ReactElement {
       {urgencyTicks.map((tick, index) => (
         <text
           className="tr-axis-label"
-          key={`u${index}`}
+          key={`u-${tick}`}
           textAnchor="middle"
           x={left + (index + 0.5) * cellSize}
           y={bottom + 16}
@@ -60,7 +60,7 @@ export function Grid({ cellSize }: { cellSize: number }): ReactElement {
       {valueTicks.map((tick, index) => (
         <text
           className="tr-axis-label"
-          key={`v${index}`}
+          key={`v-${tick}`}
           textAnchor="middle"
           transform={`translate(${left - 10} ${bottom - (index + 0.5) * cellSize}) rotate(-90)`}
           x={0}

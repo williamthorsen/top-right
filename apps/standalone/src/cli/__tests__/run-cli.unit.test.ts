@@ -3,7 +3,7 @@ import type { WorkItem } from '@top-right/model';
 import { describe, expect, it } from 'vitest';
 
 import { StartupError } from '#src/server/startup-error.ts';
-import { createMemoryStore, type MemoryStore } from '#src/test-utils/memory-store.ts';
+import { createMemoryStore } from '#src/test-utils/memory-store.ts';
 
 import { type CliIo, runCli } from '../run-cli.ts';
 
@@ -216,7 +216,7 @@ interface RunOptions {
  * closed `o/r#2`, and the open backlog item `o/r#4` loaded, and returns its output and exit code.
  */
 async function runWith(argv: string[], options: RunOptions = {}) {
-  const store: MemoryStore = createMemoryStore({ abbreviations: options.abbreviations ?? {} });
+  const store = createMemoryStore({ abbreviations: options.abbreviations ?? {} });
   let stdout = '';
   let stderr = '';
   const io: CliIo = {

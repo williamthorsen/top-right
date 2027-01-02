@@ -56,17 +56,17 @@ export function App(): ReactElement {
     },
   );
   // The repositories that a read or a refresh is fetching, which a second request for them skips.
-  const reposInFlight = useRef(new Set<string>());
+  const reposInFlightRef = useRef(new Set<string>());
   // The repositories that the chart showed when it last reported, so that a report asks only for the newly shown ones.
-  const lastShown = useRef<ReadonlySet<string>>(new Set());
+  const lastShownRef = useRef<ReadonlySet<string>>(new Set());
 
   // Replaces only the issues of the requested repositories, so that a read cannot overwrite a score or status write in
   // progress, and returns the repositories whose answered read is stale.
   const readRepos = useCallback(
     async (path: ReadPath, requested: readonly string[]): Promise<string[]> => {
-      const repos = requested.filter((repo) => !reposInFlight.current.has(repo));
+      const repos = requested.filter((repo) => !reposInFlightRef.current.has(repo));
       if (repos.length === 0) return [];
-      for (const repo of repos) reposInFlight.current.add(repo);
+      for (const repo of repos) reposInFlightRef.current.add(repo);
       setIsRefreshing(true);
       const startedAfter = countWrites();
       try {
@@ -92,8 +92,8 @@ export function App(): ReactElement {
         setFailure({ kind: 'read', message: `Issues not ${verb}: ${endSentence(describeRequestError(error))}` });
         return [];
       } finally {
-        for (const repo of repos) reposInFlight.current.delete(repo);
-        setIsRefreshing(reposInFlight.current.size > 0);
+        for (const repo of repos) reposInFlightRef.current.delete(repo);
+        setIsRefreshing(reposInFlightRef.current.size > 0);
       }
     },
     [countWrites, takeNewerPatches],
@@ -105,7 +105,7 @@ export function App(): ReactElement {
         const item = readUrlItem();
         const path = item === undefined ? '/api/items' : `/api/items?${new URLSearchParams({ item })}`;
         const data = await getJson(path, itemsResponseSchema);
-        lastShown.current = new Set(Object.keys(data.reads));
+        lastShownRef.current = new Set(Object.keys(data.reads));
         setScores(data.scores);
         setOverrides(data.overrides);
         setRepoScope(buildDefaultFilter(data.defaultCollectionId ?? undefined, data.collections).scope);
@@ -164,8 +164,8 @@ export function App(): ReactElement {
   function followShownRepos(repos: ReadonlySet<string> | undefined): void {
     setShownRepos(repos);
     const shown = Object.keys(data.abbreviations).filter((repo) => repos?.has(repo) ?? true);
-    const newlyShown = shown.filter((repo) => !lastShown.current.has(repo));
-    lastShown.current = new Set(shown);
+    const newlyShown = shown.filter((repo) => !lastShownRef.current.has(repo));
+    lastShownRef.current = new Set(shown);
     void (async () => {
       const stale = await readRepos('/api/items/read', newlyShown);
       await readRepos('/api/items/refresh', stale);

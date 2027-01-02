@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import type { ItemScores, WorkItem } from '@top-right/model';
+import type { ItemScores } from '@top-right/model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Chart } from '../Chart.tsx';
@@ -357,7 +357,7 @@ function HostedChart({
   onChange: (key: string | undefined) => void;
   selectedKey: string | undefined;
 }) {
-  const items: WorkItem[] = ITEMS;
+  const items = ITEMS;
   return (
     <Chart
       abbreviations={{}}
